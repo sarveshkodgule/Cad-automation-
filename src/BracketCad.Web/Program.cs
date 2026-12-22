@@ -8,15 +8,34 @@ using BracketCad.Core.Validation;
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new
+        {
+            status = "error",
+            errors = new[] { "Unexpected server error while processing CAD request." }
+        });
+    });
+});
+
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapPost("/api/generate", async (GenerateRequest request, CancellationToken ct) =>
 {
+    var density = request.DensityGPerCm3 is double dVal && double.IsFinite(dVal) && dVal > 0 && dVal <= 30.0
+        ? dVal
+        : MassCalculator.DefaultSteelDensityGPerCm3;
+
     var options = new BracketPolicyOptions
     {
         DefaultWidthMm = request.DefaultWidthMm,
-        AllowDefaultBendRadiusToThickness = request.AllowDefaultBendRadiusToThickness
+        AllowDefaultBendRadiusToThickness = request.AllowDefaultBendRadiusToThickness,
+        MaterialDensityGPerCm3 = density
     };
 
     BracketParameters parameters;
@@ -26,10 +45,10 @@ app.MapPost("/api/generate", async (GenerateRequest request, CancellationToken c
 
     if (!string.IsNullOrWhiteSpace(request.Text))
     {
-        sourceMode = "natural_language";
+        sourceMode = request.CurrentParameters is not null ? "natural_language_update" : "natural_language";
         var repoRoot = FindRepositoryRoot();
         var parser = PythonIntentParserClient.CreateDefault(repoRoot);
-        var parsed = await parser.ParseAsync(request.Text, options, ct);
+        var parsed = await parser.ParseAsync(request.Text, options, ct, request.CurrentParameters);
         warnings = parsed.Warnings;
         assumptions = parsed.Assumptions;
 
@@ -135,5 +154,7 @@ static string FindRepositoryRoot()
 internal sealed record GenerateRequest(
     string? Text,
     BracketParameters? Parameters,
+    BracketParameters? CurrentParameters = null,
     double? DefaultWidthMm = null,
-    bool AllowDefaultBendRadiusToThickness = false);
+    bool AllowDefaultBendRadiusToThickness = false,
+    double? DensityGPerCm3 = null);

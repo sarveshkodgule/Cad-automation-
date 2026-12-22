@@ -48,7 +48,8 @@ public sealed class PythonIntentParserClient : IIntentParser
     public async Task<IntentParseResult> ParseAsync(
         string requestText,
         BracketPolicyOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        BracketParameters? currentParameters = null)
     {
         options ??= new BracketPolicyOptions();
 
@@ -71,6 +72,12 @@ public sealed class PythonIntentParserClient : IIntentParser
         startInfo.ArgumentList.Add(parserScriptPath);
         startInfo.ArgumentList.Add("--text");
         startInfo.ArgumentList.Add(requestText);
+
+        if (currentParameters is not null)
+        {
+            startInfo.ArgumentList.Add("--current-json");
+            startInfo.ArgumentList.Add(JsonSerializer.Serialize(currentParameters));
+        }
 
         if (options.DefaultWidthMm is double defaultWidth)
         {

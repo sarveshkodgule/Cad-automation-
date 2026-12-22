@@ -196,9 +196,17 @@
       </div>
       <textarea id="prompt" placeholder="e.g. Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.">Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.</textarea>
       <div class="ai-row">
+        <label for="material">Material</label>
+        <select id="material" onchange="generateFromSliders()" style="flex:1;background:#0b1120;color:#f8fafc;border:1px solid #334155;border-radius:5px;padding:4px 6px;font-size:11px;">
+          <option value="7.85" selected>Mild Steel (7.85 g/cm³)</option>
+          <option value="8.00">Stainless 304 (8.00 g/cm³)</option>
+          <option value="2.70">Aluminum 6061 (2.70 g/cm³)</option>
+        </select>
+      </div>
+      <div class="ai-row">
         <label for="defaultWidth">Default W (mm)</label>
         <input id="defaultWidth" type="number" value="60" step="1" title="Explicit default width (mm) if omitted from prompt" />
-        <button class="gen" onclick="generateFromPrompt()">Generate CAD</button>
+        <button class="gen" onclick="generateFromPrompt()">Apply / Generate</button>
       </div>
     </div>
 
@@ -384,7 +392,7 @@ function syncSlidersFromParams(p) {
 }
 
 async function generateFromSliders() {
-  await callApi({ parameters: readParams() });
+  await callApi({ parameters: readParams(), densityGPerCm3: Number(material.value) });
 }
 
 function appendAiMsg(text, cls = '') {
@@ -401,10 +409,20 @@ async function generateFromPrompt() {
   if (!txt) return;
   appendAiMsg(txt, 'user');
   const dw = defaultWidth.value.trim();
-  const data = await callApi({ text: txt, defaultWidthMm: dw ? Number(dw) : null });
+  // Send live currentParameters so follow-ups like "make thickness 8mm" or "add 1 more hole" update dynamically!
+  const looksLikeFullDesign = /\b\d+(?:\.\d+)?\s*(?:mm|cm|in|inch|inches|m)\s*(?:by|x|×)\s*\d+/i.test(txt);
+  const currentParameters = (!looksLikeFullDesign && lastResult?.parameters) ? lastResult.parameters : null;
+  const data = await callApi({
+    text: txt,
+    currentParameters,
+    defaultWidthMm: dw ? Number(dw) : null,
+    densityGPerCm3: Number(material.value)
+  });
   if (data && data.status === 'generated') {
     const p = data.parameters;
-    appendAiMsg(`Generated: L1=${p.leg1LengthMm}, L2=${p.leg2LengthMm}, W=${p.widthMm}, T=${p.thicknessMm}, R=${p.bendRadiusMm}, D=${p.holeDiameterMm}, N=${p.holesPerLeg} (${data.mass.massGrams.toFixed(1)} g)`, 'ok');
+    const changes = (data.warnings || []).join(' ');
+    appendAiMsg(`${changes ? changes + ' ' : ''}→ L1=${p.leg1LengthMm}, L2=${p.leg2LengthMm}, W=${p.widthMm}, T=${p.thicknessMm}, R=${p.bendRadiusMm}, D=${p.holeDiameterMm}, N=${p.holesPerLeg} (${data.mass.massGrams.toFixed(1)} g)`, 'ok');
+    prompt.value = '';
   } else if (data) {
     const msg = (data.violations && data.violations.length)
       ? `Blocked by DFM (${data.violationCount} violation(s)). See inspector.`

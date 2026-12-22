@@ -461,6 +461,283 @@ class RuleBasedIntentParser(BaseIntentParser):
         )
 
 
+def _extract_partial_fields(
+    cleaned: str,
+    errors: list[str],
+    warnings: list[str],
+) -> dict[str, Any]:
+    """Extract any explicitly stated absolute fields (without requiring all 7)."""
+    leg1 = _extract_length_field(cleaned, _EXPLICIT_L1_PATTERNS, "leg1LengthMm", errors, warnings)
+    leg2 = _extract_length_field(cleaned, _EXPLICIT_L2_PATTERNS, "leg2LengthMm", errors, warnings)
+
+    pair_values: list[tuple[float, float]] = []
+    for match in _PAIR_LEG_PATTERN.finditer(cleaned):
+        raw_ua = match.group("ua")
+        raw_ub = match.group("ub")
+        unit_a = raw_ua or raw_ub
+        unit_b = raw_ub or raw_ua
+        val_a = _normalize_length_mm(match.group("a"), unit_a, "leg1LengthMm", errors, warnings)
+        val_b = _normalize_length_mm(match.group("b"), unit_b, "leg2LengthMm", errors, warnings)
+        if val_a is not None and val_b is not None:
+            pair_values.append((val_a, val_b))
+
+    unique_pairs: list[tuple[float, float]] = []
+    for pair in pair_values:
+        if not any(
+            math.isclose(pair[0], p[0], abs_tol=1e-4) and math.isclose(pair[1], p[1], abs_tol=1e-4)
+            for p in unique_pairs
+        ):
+            unique_pairs.append(pair)
+
+    if len(unique_pairs) > 1:
+        formatted = ", ".join(f"{a:g}x{b:g} mm" for a, b in unique_pairs)
+        errors.append(f"Conflicting leg dimension pairs detected: {formatted}. Please clarify.")
+    elif len(unique_pairs) == 1:
+        pair_a, pair_b = unique_pairs[0]
+        if leg1 is not None and not math.isclose(leg1, pair_a, abs_tol=1e-4):
+            errors.append(
+                f"Conflicting values detected for 'leg1LengthMm': {leg1:g} mm vs {pair_a:g} mm."
+            )
+        elif leg1 is None:
+            leg1 = pair_a
+
+        if leg2 is not None and not math.isclose(leg2, pair_b, abs_tol=1e-4):
+            errors.append(
+                f"Conflicting values detected for 'leg2LengthMm': {leg2:g} mm vs {pair_b:g} mm."
+            )
+        elif leg2 is None:
+            leg2 = pair_b
+
+    return {
+        "leg1LengthMm": leg1,
+        "leg2LengthMm": leg2,
+        "widthMm": _extract_length_field(cleaned, _WIDTH_PATTERNS, "widthMm", errors, warnings),
+        "thicknessMm": _extract_length_field(
+            cleaned, _THICKNESS_PATTERNS, "thicknessMm", errors, warnings
+        ),
+        "bendRadiusMm": _extract_length_field(
+            cleaned, _BEND_RADIUS_PATTERNS, "bendRadiusMm", errors, warnings
+        ),
+        "holeDiameterMm": _extract_length_field(
+            cleaned, _HOLE_DIAMETER_PATTERNS, "holeDiameterMm", errors, warnings
+        ),
+        "holesPerLeg": _extract_hole_count(cleaned, errors),
+    }
+
+
+_PARAM_ALIASES: list[tuple[str, str, bool]] = [
+    (r"(?:l1|leg\s*1|vertical\s+leg)(?:\s+length)?", "leg1LengthMm", False),
+    (r"(?:l2|leg\s*2|horizontal\s+leg)(?:\s+length)?", "leg2LengthMm", False),
+    (r"(?:width|extrusion\s+width|w)", "widthMm", False),
+    (r"(?:thickness|sheet\s+thickness|wall\s+thickness|t)", "thicknessMm", False),
+    (r"(?:inner\s+bend\s+radius|bend\s+radius|inner\s+radius|radius|r)", "bendRadiusMm", False),
+    (r"(?:hole\s+diameter|hole\s+size|hole\s+dia\.?|diameter|d)", "holeDiameterMm", False),
+    (r"(?:holes?\s+per\s+leg|holes?|mounting\s+holes?|n)", "holesPerLeg", True),
+]
+
+
+def _apply_relative_updates(
+    cleaned: str,
+    params: dict[str, Any],
+    errors: list[str],
+    warnings: list[str],
+) -> set[str]:
+    """Apply natural relative deltas like 'increase width by 20mm' or 'add 1 more hole'."""
+    changed: set[str] = set()
+    for alias, field_name, is_int in _PARAM_ALIASES:
+        # Pattern: (increase|decrease|reduce|add|remove|subtract) <param> by <val><unit>
+        pat_by = re.compile(
+            rf"\b(?P<op>increase|grow|raise|add|decrease|reduce|lower|subtract|shrink|remove)"
+            rf"\s+(?:the\s+)?{alias}\s+(?:by\s+)?{_num('v')}\s*{_unit('u')}",
+            re.IGNORECASE,
+        )
+        for m in pat_by.finditer(cleaned):
+            op = m.group("op").lower()
+            sign = 1.0 if op in {"increase", "grow", "raise", "add"} else -1.0
+            if is_int:
+                try:
+                    delta_f = float(m.group("v"))
+                except ValueError:
+                    continue
+                if not delta_f.is_integer() or delta_f <= 0:
+                    errors.append(f"Relative change for '{field_name}' must be a positive integer.")
+                    continue
+                new_val = int(params[field_name]) + int(sign * delta_f)
+                if new_val < 1:
+                    errors.append(
+                        f"Parameter '{field_name}' would become {new_val} (must be >= 1)."
+                    )
+                    continue
+                params[field_name] = new_val
+                warnings.append(f"Updated {field_name} by {int(sign * delta_f):+d} to {new_val}.")
+                changed.add(field_name)
+            else:
+                delta_mm = _normalize_length_mm(
+                    m.group("v"), m.group("u") or "mm", field_name, errors, warnings
+                )
+                if delta_mm is None:
+                    continue
+                new_val = round(float(params[field_name]) + sign * delta_mm, 6)
+                if new_val <= 0:
+                    errors.append(
+                        f"Parameter '{field_name}' would become {new_val:g} mm (must be > 0)."
+                    )
+                    continue
+                params[field_name] = new_val
+                warnings.append(
+                    f"Updated {field_name} by {sign * delta_mm:+g} mm to {new_val:g} mm."
+                )
+                changed.add(field_name)
+
+        # Pattern: (double|halve) (the) <param>
+        pat_scale = re.compile(
+            rf"\b(?P<op>double|halve)\s+(?:the\s+)?{alias}\b",
+            re.IGNORECASE,
+        )
+        for m in pat_scale.finditer(cleaned):
+            op = m.group("op").lower()
+            factor = 2.0 if op == "double" else 0.5
+            raw_new = float(params[field_name]) * factor
+            if is_int:
+                new_int = max(1, round(raw_new))
+                params[field_name] = new_int
+                warnings.append(f"{op.capitalize()}d {field_name} to {new_int}.")
+            else:
+                params[field_name] = round(raw_new, 6)
+                warnings.append(f"{op.capitalize()}d {field_name} to {params[field_name]:g} mm.")
+            changed.add(field_name)
+
+        # Pattern for "add/remove <N> (more) hole(s)"
+        if is_int:
+            pat_holes = re.compile(
+                r"\b(?P<op>add|remove|delete)\s+(?P<v>\d+)\s+"
+                r"(?:more\s+)?(?:mounting[- ]+)?holes?\b",
+                re.IGNORECASE,
+            )
+            for m in pat_holes.finditer(cleaned):
+                op = m.group("op").lower()
+                sign = 1 if op == "add" else -1
+                delta = int(m.group("v"))
+                new_val = int(params[field_name]) + sign * delta
+                if new_val < 1:
+                    errors.append(
+                        f"Parameter '{field_name}' would become {new_val} (must be >= 1)."
+                    )
+                    continue
+                params[field_name] = new_val
+                warnings.append(f"Updated {field_name} by {sign * delta:+d} to {new_val}.")
+                changed.add(field_name)
+
+        # Pattern for "make <param> <val><unit> longer/shorter/wider/thicker/bigger/smaller"
+        if not is_int:
+            pat_adj = re.compile(
+                rf"\b{alias}\s+{_num('v')}\s*{_unit('u')}\s*"
+                rf"(?P<dir>longer|shorter|wider|narrower|thicker|thinner|bigger|larger|smaller)\b",
+                re.IGNORECASE,
+            )
+            for m in pat_adj.finditer(cleaned):
+                direction = m.group("dir").lower()
+                sign = (
+                    1.0 if direction in {"longer", "wider", "thicker", "bigger", "larger"} else -1.0
+                )
+                delta_mm = _normalize_length_mm(
+                    m.group("v"), m.group("u") or "mm", field_name, errors, warnings
+                )
+                if delta_mm is None:
+                    continue
+                new_val = round(float(params[field_name]) + sign * delta_mm, 6)
+                if new_val <= 0:
+                    errors.append(
+                        f"Parameter '{field_name}' would become {new_val:g} mm (must be > 0)."
+                    )
+                    continue
+                params[field_name] = new_val
+                warnings.append(
+                    f"Updated {field_name} by {sign * delta_mm:+g} mm to {new_val:g} mm."
+                )
+                changed.add(field_name)
+
+    return changed
+
+
+def parse_intent_update(
+    text: str,
+    current_parameters: dict[str, Any],
+) -> IntentParseResult:
+    """Apply incremental natural-language changes dynamically onto current parameters."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    assumptions: list[str] = []
+
+    if not text or not text.strip():
+        return IntentParseResult(
+            status="error",
+            parameters=None,
+            errors=["Input update text is empty."],
+        )
+
+    cleaned = text.strip()
+    updated = dict(current_parameters)
+
+    # First apply relative deltas ("increase width by 20mm", "add 1 more hole", "double radius").
+    changed = _apply_relative_updates(cleaned, updated, errors, warnings)
+
+    # Apply explicit absolute overrides ONLY when no relative delta matched.
+    # Avoids treating the delta number inside "increase width by 20mm" as an absolute width.
+    if not changed:
+        partials = _extract_partial_fields(cleaned, errors, warnings)
+        for key, val in partials.items():
+            if val is not None:
+                prev = updated.get(key)
+                updated[key] = val
+                changed.add(key)
+                if prev != val:
+                    warnings.append(f"Changed {key} from {prev} to {val}.")
+
+    if not changed and not errors:
+        return IntentParseResult(
+            status="error",
+            parameters=None,
+            warnings=warnings,
+            errors=[
+                "Could not identify which dimension to change. Try e.g. "
+                "'make thickness 8mm', 'increase width by 20mm', or 'add 1 more hole'."
+            ],
+        )
+
+    if errors:
+        return IntentParseResult(
+            status="error",
+            parameters=None,
+            assumptions=assumptions,
+            warnings=warnings,
+            errors=errors,
+        )
+
+    validator = _load_schema_validator()
+    schema_errors = [
+        f"Schema validation error at '{'/'.join(str(p) for p in err.path) or 'root'}': "
+        f"{err.message}"
+        for err in sorted(validator.iter_errors(updated), key=lambda e: list(e.path))
+    ]
+    if schema_errors:
+        return IntentParseResult(
+            status="error",
+            parameters=None,
+            assumptions=assumptions,
+            warnings=warnings,
+            errors=schema_errors,
+        )
+
+    return IntentParseResult(
+        status="ok",
+        parameters=updated,
+        assumptions=assumptions,
+        warnings=warnings,
+        errors=[],
+    )
+
+
 def parse_intent(
     text: str,
     *,
@@ -492,13 +769,32 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Allow omitted bendRadiusMm to default to thicknessMm (disclosed in assumptions).",
     )
+    arg_parser.add_argument(
+        "--current-json",
+        type=str,
+        default=None,
+        help="Optional current parameters JSON to apply incremental natural-language edits.",
+    )
     args = arg_parser.parse_args(argv)
 
-    result = parse_intent(
-        args.text,
-        default_width_mm=args.default_width,
-        allow_default_bend_radius_to_thickness=args.default_bend_radius_to_thickness,
-    )
+    if args.current_json:
+        try:
+            current_params = json.loads(args.current_json)
+            if not isinstance(current_params, dict):
+                raise ValueError("--current-json must be a JSON object.")
+        except (ValueError, json.JSONDecodeError) as exc:
+            err_result = IntentParseResult(
+                status="error", parameters=None, errors=[f"Invalid --current-json: {exc}"]
+            )
+            print(json.dumps(err_result.to_dict(), indent=2))
+            return 1
+        result = parse_intent_update(args.text, current_params)
+    else:
+        result = parse_intent(
+            args.text,
+            default_width_mm=args.default_width,
+            allow_default_bend_radius_to_thickness=args.default_bend_radius_to_thickness,
+        )
     print(json.dumps(result.to_dict(), indent=2))
     return 0 if result.status == "ok" else 1
 
