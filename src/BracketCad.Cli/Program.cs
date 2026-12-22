@@ -3,6 +3,7 @@ using System.Text.Json;
 using BracketCad.Core.Intent;
 using BracketCad.Core.Models;
 using BracketCad.Core.Serialization;
+using BracketCad.Core.Validation;
 
 namespace BracketCad.Cli;
 
@@ -54,9 +55,30 @@ internal static class Program
         try
         {
             var loaded = BracketParameterJsonLoader.LoadFromFile(inputPath, options);
-            Console.WriteLine("Input JSON schema validation: PASSED (DFM rules will be added in Phase A2-2).");
-            Console.WriteLine(JsonSerializer.Serialize(loaded.Parameters, PrettyJson));
-            PrintList("Disclosed assumptions", loaded.Assumptions);
+            var validation = DesignValidator.Validate(loaded.Parameters);
+
+            if (!validation.IsValid)
+            {
+                var errorOutput = new
+                {
+                    status = "invalid",
+                    parameters = loaded.Parameters,
+                    assumptions = loaded.Assumptions,
+                    violationCount = validation.Violations.Count,
+                    violations = validation.Violations
+                };
+                Console.Error.WriteLine(JsonSerializer.Serialize(errorOutput, PrettyJson));
+                return 1;
+            }
+
+            var validOutput = new
+            {
+                status = "valid",
+                parameters = loaded.Parameters,
+                assumptions = loaded.Assumptions,
+                holeLayout = validation.HoleLayout
+            };
+            Console.WriteLine(JsonSerializer.Serialize(validOutput, PrettyJson));
             return 0;
         }
         catch (BracketInputException ex)
@@ -177,20 +199,6 @@ internal static class Program
         return Directory.GetCurrentDirectory();
     }
 
-    private static void PrintList(string title, IReadOnlyList<string> items)
-    {
-        if (items.Count == 0)
-        {
-            return;
-        }
-
-        Console.WriteLine($"{title}:");
-        foreach (var item in items)
-        {
-            Console.WriteLine($"  - {item}");
-        }
-    }
-
     private static void PrintErrors(IReadOnlyList<string> errors)
     {
         foreach (var err in errors)
@@ -201,7 +209,7 @@ internal static class Program
 
     private static void PrintUsage()
     {
-        Console.WriteLine("BracketCad CLI (Phase A2-1)");
+        Console.WriteLine("BracketCad CLI (Phase A2-2)");
         Console.WriteLine("Usage:");
         Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- parse --text \"<request>\" [--default-width <mm>] [--default-bend-radius-to-thickness]");
         Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- validate --input <file.json> [--default-width <mm>] [--default-bend-radius-to-thickness]");
