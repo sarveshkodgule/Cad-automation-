@@ -1,0 +1,6 @@
+# Baseline runtime & validation dependencies (no paid API keys required)
+jsonschema>=4.23.0
+
+# Dev / test / lint
+pytest>=8.3.0
+ruff>=0.9.0

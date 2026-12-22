@@ -1,0 +1,18 @@
+{
+  "examples": [
+    {
+      "id": "source-example",
+      "text": "Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.",
+      "expectedWithDefaultWidth": {
+        "leg1LengthMm": 200.0,
+        "leg2LengthMm": 120.0,
+        "widthMm": 60.0,
+        "thicknessMm": 5.0,
+        "bendRadiusMm": 4.0,
+        "holeDiameterMm": 10.0,
+        "holesPerLeg": 3
+      },
+      "notes": "widthMm=60.0 is omitted in the prompt and must only be supplied via an explicit, disclosed default policy."
+    }
+  ]
+}

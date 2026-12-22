@@ -1,0 +1,9 @@
+{
+  "leg1LengthMm": 400.0,
+  "leg2LengthMm": 250.0,
+  "widthMm": 100.0,
+  "thicknessMm": 8.0,
+  "bendRadiusMm": 10.0,
+  "holeDiameterMm": 16.0,
+  "holesPerLeg": 4
+}

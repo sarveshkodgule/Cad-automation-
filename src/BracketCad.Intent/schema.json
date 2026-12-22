@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.bracketcad/schemas/bracket-parameters.schema.json",
+  "title": "BracketParameters",
+  "description": "Strict schema for parametric L-bracket engineering input parameters (all linear dimensions in millimetres).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "leg1LengthMm",
+    "leg2LengthMm",
+    "widthMm",
+    "thicknessMm",
+    "holeDiameterMm",
+    "holesPerLeg"
+  ],
+  "properties": {
+    "leg1LengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 5000,
+      "description": "Outer length of vertical leg (L1) in mm."
+    },
+    "leg2LengthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 5000,
+      "description": "Outer length of horizontal leg (L2) in mm."
+    },
+    "widthMm": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 2000,
+      "description": "Extrusion width (W) in mm."
+    },
+    "thicknessMm": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 200,
+      "description": "Uniform sheet thickness (T) in mm."
+    },
+    "bendRadiusMm": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 500,
+      "description": "Inner bend radius (R) in mm. May default to thicknessMm only when explicitly enabled by policy."
+    },
+    "holeDiameterMm": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 500,
+      "description": "Mounting hole diameter (D) in mm."
+    },
+    "holesPerLeg": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "Number of evenly spaced mounting holes per leg (N)."
+    }
+  }
+}
