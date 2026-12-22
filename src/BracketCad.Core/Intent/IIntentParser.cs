@@ -22,5 +22,6 @@ public interface IIntentParser
     Task<IntentParseResult> ParseAsync(
         string requestText,
         BracketPolicyOptions? options = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        BracketParameters? currentParameters = null);
 }

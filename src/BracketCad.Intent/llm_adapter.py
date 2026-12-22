@@ -34,6 +34,12 @@ _SYSTEM_PROMPT = (
 )
 
 
+def _fallback_update(text: str, current_parameters: dict[str, Any]) -> IntentParseResult:
+    from intent_parser import parse_intent_update
+
+    return parse_intent_update(text, current_parameters)
+
+
 def _redact_secret(text: str, secret: str) -> str:
     if not secret:
         return text
@@ -71,17 +77,29 @@ class OpenAiCompatibleIntentParser(BaseIntentParser):
         *,
         default_width_mm: float | None = None,
         allow_default_bend_radius_to_thickness: bool = False,
+        current_parameters: dict[str, Any] | None = None,
     ) -> IntentParseResult:
         if not self._api_key.strip():
-            fallback = self._fallback.parse(
-                text,
-                default_width_mm=default_width_mm,
-                allow_default_bend_radius_to_thickness=allow_default_bend_radius_to_thickness,
+            fallback = (
+                _fallback_update(text, current_parameters)
+                if current_parameters is not None
+                else self._fallback.parse(
+                    text,
+                    default_width_mm=default_width_mm,
+                    allow_default_bend_radius_to_thickness=allow_default_bend_radius_to_thickness,
+                )
             )
             fallback.warnings.append(
                 "No BRACKETCAD_LLM_API_KEY configured; used deterministic rule-based parser."
             )
             return fallback
+
+        user_content = (
+            f"Current parameters JSON: {json.dumps(current_parameters)}\n"
+            f"Apply this requested change and return the complete updated JSON: {text}"
+            if current_parameters is not None
+            else text
+        )
 
         payload = {
             "model": self._model,
@@ -89,7 +107,7 @@ class OpenAiCompatibleIntentParser(BaseIntentParser):
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": _SYSTEM_PROMPT},
-                {"role": "user", "content": text},
+                {"role": "user", "content": user_content},
             ],
         }
 
@@ -114,10 +132,14 @@ class OpenAiCompatibleIntentParser(BaseIntentParser):
             ) as exc:
                 last_error = _redact_secret(str(exc), self._api_key)
 
-        fallback = self._fallback.parse(
-            text,
-            default_width_mm=default_width_mm,
-            allow_default_bend_radius_to_thickness=allow_default_bend_radius_to_thickness,
+        fallback = (
+            _fallback_update(text, current_parameters)
+            if current_parameters is not None
+            else self._fallback.parse(
+                text,
+                default_width_mm=default_width_mm,
+                allow_default_bend_radius_to_thickness=allow_default_bend_radius_to_thickness,
+            )
         )
         fallback.warnings.append(
             f"LLM extraction failed ({last_error}); fell back to deterministic rule-based parser."
@@ -136,6 +158,7 @@ class OpenAiCompatibleIntentParser(BaseIntentParser):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {self._api_key}",
+                "User-Agent": "BracketCad/1.0",
             },
             method="POST",
         )
