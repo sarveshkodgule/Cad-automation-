@@ -405,29 +405,43 @@ function appendAiMsg(text, cls = '') {
 }
 
 async function generateFromPrompt() {
-  const txt = prompt.value.trim();
+  const promptEl = document.getElementById('prompt');
+  const defaultWidthEl = document.getElementById('defaultWidth');
+  const materialEl = document.getElementById('material');
+  const btn = document.querySelector('.ai-row button.gen');
+  const txt = promptEl.value.trim();
   if (!txt) return;
+
   appendAiMsg(txt, 'user');
-  const dw = defaultWidth.value.trim();
-  // Send live currentParameters so follow-ups like "make thickness 8mm" or "add 1 more hole" update dynamically!
-  const looksLikeFullDesign = /\b\d+(?:\.\d+)?\s*(?:mm|cm|in|inch|inches|m)\s*(?:by|x|×)\s*\d+/i.test(txt);
-  const currentParameters = (!looksLikeFullDesign && lastResult?.parameters) ? lastResult.parameters : null;
-  const data = await callApi({
-    text: txt,
-    currentParameters,
-    defaultWidthMm: dw ? Number(dw) : null,
-    densityGPerCm3: Number(material.value)
-  });
-  if (data && data.status === 'generated') {
-    const p = data.parameters;
-    const changes = (data.warnings || []).join(' ');
-    appendAiMsg(`${changes ? changes + ' ' : ''}→ L1=${p.leg1LengthMm}, L2=${p.leg2LengthMm}, W=${p.widthMm}, T=${p.thicknessMm}, R=${p.bendRadiusMm}, D=${p.holeDiameterMm}, N=${p.holesPerLeg} (${data.mass.massGrams.toFixed(1)} g)`, 'ok');
-    prompt.value = '';
-  } else if (data) {
-    const msg = (data.violations && data.violations.length)
-      ? `Blocked by DFM (${data.violationCount} violation(s)). See inspector.`
-      : (data.errors ? data.errors.join(' ') : 'Request could not be parsed.');
-    appendAiMsg(msg, 'bad');
+  const dw = defaultWidthEl.value.trim();
+  const prevBtnText = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Applying...'; }
+
+  try {
+    // Send live currentParameters so follow-ups like "make thickness 8mm" or "add 1 more hole" update dynamically!
+    const looksLikeFullDesign = /\b\d+(?:\.\d+)?\s*(?:mm|cm|in|inch|inches|m)\s*(?:by|x|×)\s*\d+/i.test(txt);
+    const currentParameters = (!looksLikeFullDesign && lastResult?.parameters) ? lastResult.parameters : null;
+    const data = await callApi({
+      text: txt,
+      currentParameters,
+      defaultWidthMm: dw ? Number(dw) : null,
+      densityGPerCm3: Number(materialEl.value)
+    });
+    if (data && data.status === 'generated') {
+      const p = data.parameters;
+      const changes = (data.warnings || []).join(' ');
+      appendAiMsg(`${changes ? changes + ' ' : ''}→ L1=${p.leg1LengthMm}, L2=${p.leg2LengthMm}, W=${p.widthMm}, T=${p.thicknessMm}, R=${p.bendRadiusMm}, D=${p.holeDiameterMm}, N=${p.holesPerLeg} (${data.mass.massGrams.toFixed(1)} g)`, 'ok');
+      promptEl.value = '';
+    } else if (data) {
+      const msg = (data.violations && data.violations.length)
+        ? `Blocked by DFM (${data.violationCount} violation(s)). See inspector.`
+        : (data.errors ? data.errors.join(' ') : 'Request could not be parsed.');
+      appendAiMsg(msg, 'bad');
+    }
+  } catch (err) {
+    appendAiMsg(`Request failed: ${err.message || err}`, 'bad');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = prevBtnText; }
   }
 }
 
