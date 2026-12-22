@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Phase A2-4 — Layered 2D DXF manufacturing drawing
+- Added `IxMilia.Dxf` (`0.8.4`) to `BracketCad.Core`.
+- Added `DrawingGenerator` generating millimetre DXF drawings with the exact 4 required layers (`VISIBLE_EDGES`, `CENTERLINES`, `DIMENSIONS`, `TITLE_BLOCK`), front & top orthographic views, dynamic annotation offsets scaled for `100-400 mm`, and title block with parameters and mild-steel mass.
+- Added fail-closed CLI `generate-drawing` command.
+- Added `DrawingGeneratorTests` covering `D01-D12` (reopening exported DXF in `IxMilia.Dxf`).
+
 ### Phase A2-3 — 3D parametric model export and mass calculation
 - Added `MassCalculator` (exact analytical volume: straight legs + quarter-annulus bend - `2N` cylindrical through-holes × configurable density `7.85 g/cm^3`).
 - Added `TriangleMesh` (`Vec3`, `Triangle`, bounding box, signed volume, ASCII STL/OBJ exporters, ASCII STL reader).
