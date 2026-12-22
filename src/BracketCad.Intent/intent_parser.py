@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import sys
 from abc import ABC, abstractmethod
@@ -682,17 +683,25 @@ def parse_intent_update(
     # First apply relative deltas ("increase width by 20mm", "add 1 more hole", "double radius").
     changed = _apply_relative_updates(cleaned, updated, errors, warnings)
 
-    # Apply explicit absolute overrides ONLY when no relative delta matched.
-    # Avoids treating the delta number inside "increase width by 20mm" as an absolute width.
-    if not changed:
-        partials = _extract_partial_fields(cleaned, errors, warnings)
-        for key, val in partials.items():
-            if val is not None:
-                prev = updated.get(key)
-                updated[key] = val
-                changed.add(key)
-                if prev != val:
-                    warnings.append(f"Changed {key} from {prev} to {val}.")
+    # Support "swap legs" dynamically.
+    if re.search(r"\bswap\s+(?:the\s+)?legs\b", cleaned, re.IGNORECASE):
+        updated["leg1LengthMm"], updated["leg2LengthMm"] = (
+            updated["leg2LengthMm"],
+            updated["leg1LengthMm"],
+        )
+        warnings.append("Swapped leg1LengthMm and leg2LengthMm.")
+        changed.update({"leg1LengthMm", "leg2LengthMm"})
+
+    # Apply explicit absolute overrides for fields NOT already modified by a relative delta
+    # (so mixed sentences like "increase width by 20mm and set thickness to 8mm" apply BOTH).
+    partials = _extract_partial_fields(cleaned, errors, warnings)
+    for key, val in partials.items():
+        if val is not None and key not in changed:
+            prev = updated.get(key)
+            updated[key] = val
+            changed.add(key)
+            if prev != val:
+                warnings.append(f"Changed {key} from {prev} to {val}.")
 
     if not changed and not errors:
         return IntentParseResult(
@@ -788,7 +797,24 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(json.dumps(err_result.to_dict(), indent=2))
             return 1
-        result = parse_intent_update(args.text, current_params)
+        # Auto-select LLM adapter when API key is configured; deterministic fallback otherwise.
+        if os.getenv("BRACKETCAD_LLM_API_KEY", "").strip():
+            from llm_adapter import OpenAiCompatibleIntentParser
+
+            result = OpenAiCompatibleIntentParser().parse(
+                args.text,
+                current_parameters=current_params,
+            )
+        else:
+            result = parse_intent_update(args.text, current_params)
+    elif os.getenv("BRACKETCAD_LLM_API_KEY", "").strip():
+        from llm_adapter import OpenAiCompatibleIntentParser
+
+        result = OpenAiCompatibleIntentParser().parse(
+            args.text,
+            default_width_mm=args.default_width,
+            allow_default_bend_radius_to_thickness=args.default_bend_radius_to_thickness,
+        )
     else:
         result = parse_intent(
             args.text,

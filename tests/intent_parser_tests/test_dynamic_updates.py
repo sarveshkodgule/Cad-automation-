@@ -67,3 +67,17 @@ def test_unrecognized_update_returns_helpful_error() -> None:
     res = parse_intent_update("paint it neon purple", _BASE)
     assert res.status == "error"
     assert res.parameters is None
+
+
+def test_mixed_multi_edit_and_swap_legs() -> None:
+    mixed = parse_intent_update("increase width by 20mm and make thickness 8mm", _BASE)
+    assert mixed.status == "ok"
+    assert mixed.parameters is not None
+    assert mixed.parameters["widthMm"] == 80.0
+    assert mixed.parameters["thicknessMm"] == 8.0
+
+    swapped = parse_intent_update("swap the legs", _BASE)
+    assert swapped.status == "ok"
+    assert swapped.parameters is not None
+    assert swapped.parameters["leg1LengthMm"] == 120.0
+    assert swapped.parameters["leg2LengthMm"] == 200.0
