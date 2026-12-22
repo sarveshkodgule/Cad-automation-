@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using BracketCad.Core.Intent;
 using BracketCad.Core.Models;
 using BracketCad.Core.Serialization;
 
@@ -11,7 +13,7 @@ internal static class Program
         WriteIndented = true
     };
 
-    private static int Main(string[] args)
+    private static async Task<int> Main(string[] args)
     {
         if (args.Length == 0 || args[0] is "--help" or "-h" or "help")
         {
@@ -20,45 +22,27 @@ internal static class Program
         }
 
         var command = args[0].ToLowerInvariant();
-        if (command != "validate")
+        return command switch
         {
-            Console.Error.WriteLine($"Unknown or not-yet-implemented command '{args[0]}'. Phase A2-0 supports: validate.");
-            PrintUsage();
+            "validate" => RunValidate(args[1..]),
+            "parse" => await RunParseAsync(args[1..]),
+            _ => UnknownCommand(args[0])
+        };
+    }
+
+    private static int UnknownCommand(string command)
+    {
+        Console.Error.WriteLine($"Unknown or not-yet-implemented command '{command}'. Phase A2-1 supports: parse, validate.");
+        PrintUsage();
+        return 2;
+    }
+
+    private static int RunValidate(string[] args)
+    {
+        if (!TryParseCommonOptions(args, out var inputPath, out _, out var options, out var error))
+        {
+            Console.Error.WriteLine(error);
             return 2;
-        }
-
-        string? inputPath = null;
-        double? defaultWidthMm = null;
-        bool allowDefaultBendRadius = false;
-
-        for (var i = 1; i < args.Length; i++)
-        {
-            switch (args[i])
-            {
-                case "--input":
-                case "-i":
-                    if (i + 1 >= args.Length)
-                    {
-                        Console.Error.WriteLine("Missing value for --input.");
-                        return 2;
-                    }
-                    inputPath = args[++i];
-                    break;
-                case "--default-width":
-                    if (i + 1 >= args.Length || !double.TryParse(args[++i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsedWidth))
-                    {
-                        Console.Error.WriteLine("Invalid numeric value for --default-width.");
-                        return 2;
-                    }
-                    defaultWidthMm = parsedWidth;
-                    break;
-                case "--default-bend-radius-to-thickness":
-                    allowDefaultBendRadius = true;
-                    break;
-                default:
-                    Console.Error.WriteLine($"Unknown option '{args[i]}'.");
-                    return 2;
-            }
         }
 
         if (string.IsNullOrWhiteSpace(inputPath))
@@ -69,42 +53,157 @@ internal static class Program
 
         try
         {
-            var options = new BracketPolicyOptions
-            {
-                DefaultWidthMm = defaultWidthMm,
-                AllowDefaultBendRadiusToThickness = allowDefaultBendRadius
-            };
-
             var loaded = BracketParameterJsonLoader.LoadFromFile(inputPath, options);
             Console.WriteLine("Input JSON schema validation: PASSED (DFM rules will be added in Phase A2-2).");
             Console.WriteLine(JsonSerializer.Serialize(loaded.Parameters, PrettyJson));
-
-            if (loaded.Assumptions.Count > 0)
-            {
-                Console.WriteLine("Disclosed assumptions:");
-                foreach (var assumption in loaded.Assumptions)
-                {
-                    Console.WriteLine($"  - {assumption}");
-                }
-            }
-
+            PrintList("Disclosed assumptions", loaded.Assumptions);
             return 0;
         }
         catch (BracketInputException ex)
         {
             Console.Error.WriteLine("Input validation FAILED:");
-            foreach (var error in ex.Errors)
-            {
-                Console.Error.WriteLine($"  - {error}");
-            }
+            PrintErrors(ex.Errors);
             return 1;
+        }
+    }
+
+    private static async Task<int> RunParseAsync(string[] args)
+    {
+        if (!TryParseCommonOptions(args, out _, out var requestText, out var options, out var error))
+        {
+            Console.Error.WriteLine(error);
+            return 2;
+        }
+
+        if (string.IsNullOrWhiteSpace(requestText))
+        {
+            Console.Error.WriteLine("The --text \"...\" option is required.");
+            return 2;
+        }
+
+        var repoRoot = FindRepositoryRoot();
+        var parser = PythonIntentParserClient.CreateDefault(repoRoot);
+        var result = await parser.ParseAsync(requestText, options);
+
+        var output = new
+        {
+            status = result.IsSuccess ? "ok" : "error",
+            parameters = result.Parameters,
+            assumptions = result.Assumptions,
+            warnings = result.Warnings,
+            errors = result.Errors
+        };
+
+        Console.WriteLine(JsonSerializer.Serialize(output, PrettyJson));
+        return result.IsSuccess ? 0 : 1;
+    }
+
+    private static bool TryParseCommonOptions(
+        string[] args,
+        out string? inputPath,
+        out string? requestText,
+        out BracketPolicyOptions options,
+        out string? error)
+    {
+        inputPath = null;
+        requestText = null;
+        double? defaultWidthMm = null;
+        bool allowDefaultBendRadius = false;
+        error = null;
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            switch (args[i])
+            {
+                case "--input":
+                case "-i":
+                    if (i + 1 >= args.Length)
+                    {
+                        error = "Missing value for --input.";
+                        options = new BracketPolicyOptions();
+                        return false;
+                    }
+                    inputPath = args[++i];
+                    break;
+                case "--text":
+                case "-t":
+                    if (i + 1 >= args.Length)
+                    {
+                        error = "Missing value for --text.";
+                        options = new BracketPolicyOptions();
+                        return false;
+                    }
+                    requestText = args[++i];
+                    break;
+                case "--default-width":
+                    if (i + 1 >= args.Length || !double.TryParse(args[++i], NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedWidth))
+                    {
+                        error = "Invalid numeric value for --default-width.";
+                        options = new BracketPolicyOptions();
+                        return false;
+                    }
+                    defaultWidthMm = parsedWidth;
+                    break;
+                case "--default-bend-radius-to-thickness":
+                    allowDefaultBendRadius = true;
+                    break;
+                default:
+                    error = $"Unknown option '{args[i]}'.";
+                    options = new BracketPolicyOptions();
+                    return false;
+            }
+        }
+
+        options = new BracketPolicyOptions
+        {
+            DefaultWidthMm = defaultWidthMm,
+            AllowDefaultBendRadiusToThickness = allowDefaultBendRadius
+        };
+        return true;
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var dir = new DirectoryInfo(Directory.GetCurrentDirectory());
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "BracketCad.sln")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+
+        return Directory.GetCurrentDirectory();
+    }
+
+    private static void PrintList(string title, IReadOnlyList<string> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        Console.WriteLine($"{title}:");
+        foreach (var item in items)
+        {
+            Console.WriteLine($"  - {item}");
+        }
+    }
+
+    private static void PrintErrors(IReadOnlyList<string> errors)
+    {
+        foreach (var err in errors)
+        {
+            Console.Error.WriteLine($"  - {err}");
         }
     }
 
     private static void PrintUsage()
     {
-        Console.WriteLine("BracketCad CLI (Phase A2-0)");
+        Console.WriteLine("BracketCad CLI (Phase A2-1)");
         Console.WriteLine("Usage:");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- parse --text \"<request>\" [--default-width <mm>] [--default-bend-radius-to-thickness]");
         Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- validate --input <file.json> [--default-width <mm>] [--default-bend-radius-to-thickness]");
     }
 }
