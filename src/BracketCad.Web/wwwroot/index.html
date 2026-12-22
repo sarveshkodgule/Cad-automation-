@@ -106,6 +106,12 @@
   .blocked-card h3 { margin: 0 0 6px 0; color: #fca5a5; font-size: 14px; }
   .blocked-card p { margin: 0; color: #fecaca; font-size: 12px; }
 
+  /* Clean slim scrollbars */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
   /* Dedicated AI Prompt / Chat panel in left sidebar */
   .ai-panel {
     background: #020617; border: 1px solid #1d4ed8; border-radius: 8px; padding: 10px;
@@ -171,7 +177,7 @@
 <header>
   <div class="brand">
     <span class="brand-dot"></span>
-    BracketCad Studio <small>Parametric L-Bracket &bull; .NET 10 + NLP</small>
+    BracketCad Studio <small>Parametric L-Bracket Design</small>
   </div>
   <div class="toolbar">
     <div class="seg" role="group" aria-label="View mode">
@@ -190,9 +196,12 @@
   <!-- Left: AI Chat + Feature & Parameter Tree -->
   <aside>
     <div class="ai-panel">
-      <p class="sec-title" style="margin:0;">AI Design Assistant (NLP)</p>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <p class="sec-title" style="margin:0;">AI Design Assistant</p>
+        <button onclick="document.getElementById('aiLog').innerHTML=''" style="background:transparent;border:none;color:#64748b;font-size:10px;cursor:pointer;padding:0;">Clear</button>
+      </div>
       <div id="aiLog" class="ai-log">
-        <div class="ai-msg">Describe your L-bracket in plain English. Missing values are never guessed — all dimensions pass deterministic DFM safety rules.</div>
+        <div class="ai-msg">Describe an L-bracket or ask for any change (size, thickness, bend radius, holes, or units).</div>
       </div>
       <textarea id="prompt" placeholder="e.g. Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.">Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.</textarea>
       <div class="ai-row">
@@ -429,8 +438,9 @@ async function generateFromPrompt() {
     });
     if (data && data.status === 'generated') {
       const p = data.parameters;
-      const changes = (data.warnings || []).join(' ');
-      appendAiMsg(`${changes ? changes + ' ' : ''}→ L1=${p.leg1LengthMm}, L2=${p.leg2LengthMm}, W=${p.widthMm}, T=${p.thicknessMm}, R=${p.bendRadiusMm}, D=${p.holeDiameterMm}, N=${p.holesPerLeg} (${data.mass.massGrams.toFixed(1)} g)`, 'ok');
+      const userNotes = (data.warnings || []).filter(w => !/LLM adapter|BRACKETCAD_LLM_API_KEY|rule-based parser/i.test(w));
+      const summary = `L1 ${p.leg1LengthMm} · L2 ${p.leg2LengthMm} · W ${p.widthMm} · T ${p.thicknessMm} · R ${p.bendRadiusMm} · D ${p.holeDiameterMm} · N ${p.holesPerLeg} (${data.mass.massGrams.toFixed(1)} g)`;
+      appendAiMsg(userNotes.length ? `${userNotes.join(' ')}\n${summary}` : `Updated: ${summary}`, 'ok');
       promptEl.value = '';
     } else if (data) {
       const msg = (data.violations && data.violations.length)
@@ -450,7 +460,8 @@ async function callApi(payload) {
   const data = await res.json();
   const badge = document.getElementById('statusBadge');
   const notes = document.getElementById('notesBox');
-  const noteLines = [...(data.assumptions || []), ...(data.warnings || [])];
+  const noteLines = [...(data.assumptions || []), ...(data.warnings || [])]
+    .filter(x => !/LLM adapter|BRACKETCAD_LLM_API_KEY|rule-based parser/i.test(x));
   notes.style.display = noteLines.length ? 'block' : 'none';
   notes.innerHTML = noteLines.map(x => `<div>• ${x}</div>`).join('');
 
