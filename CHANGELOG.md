@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Enhancements — LLM Adapter, Manifold Check, 3-View DXF, Web UI & CI
+- Added optional `OpenAiCompatibleIntentParser` (`src/BracketCad.Intent/llm_adapter.py`) + `.env.example` with schema validation, timeout, retries, secret redaction, and automatic deterministic fallback (4 offline unit tests in `test_llm_adapter.py`).
+- Added `ManifoldReport` / `AnalyzeManifold()` directed-edge check in `TriangleMesh` and exposed it in `ModelGenerationResult`.
+- Added **Side View** (`Leg1` hole circles, width `W`, centerlines, spacing `P1`) to `DrawingGenerator` for a complete Front + Side + Top 3-view DXF blueprint.
+- Added lightweight ASP.NET Minimal API Web UI (`src/BracketCad.Web/`) with offline Canvas 3D orbit viewer, live 3-view DXF preview, DFM error reporting, and one-click STL/OBJ/DXF downloads.
+- Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) running .NET build/test + Python Ruff/pytest on every push & PR.
+
 ### Phase A2-5 — End-to-end integration, outputs, documentation, and final audit
 - Added CLI `generate-all` command accepting either `--input <file.json>` or `--text "<request>"`, producing `bracket.stl`, `bracket.obj`, `bracket.dxf`, and `manifest.json` for valid cases, and `validation_report.json` only (zero CAD files) for invalid cases.
 - Added `EndToEndPipelineTests` verifying full NL and structured JSON pipelines and Case 3 fail-closed behavior.
