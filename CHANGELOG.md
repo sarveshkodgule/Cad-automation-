@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Phase A2-3 — 3D parametric model export and mass calculation
+- Added `MassCalculator` (exact analytical volume: straight legs + quarter-annulus bend - `2N` cylindrical through-holes × configurable density `7.85 g/cm^3`).
+- Added `TriangleMesh` (`Vec3`, `Triangle`, bounding box, signed volume, ASCII STL/OBJ exporters, ASCII STL reader).
+- Added `IModelGenerator` and pure-C# `LBracketMeshGenerator` (zero external CAD binaries required) building true curved inner/outer bend and `2N` cylindrical through-holes.
+- Added CLI `generate-model` command (fail-closed: invalid inputs produce zero CAD files).
+- Added `ModelGeneratorAndMassTests` covering `G01-G09`.
+
 ### Phase A2-2 — Deterministic DFM validator and hole layout
 - Added `DesignViolation`, `DesignRuleException`, and `DesignValidator` enforcing all 5 DFM rules (`T >= 2.0`, `D <= 0.5*W`, edge clearance `>= 1.5*D`, bend clearance `>= R+T+1.5*D`, and `N`-hole fit/spacing) and collecting all violations in one pass.
 - Added `HoleLayoutCalculator` computing exact `(x, y, z)` coordinates for all `2N` holes on both legs.

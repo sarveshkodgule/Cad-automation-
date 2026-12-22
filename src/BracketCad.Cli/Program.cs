@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using BracketCad.Core.Geometry;
 using BracketCad.Core.Intent;
 using BracketCad.Core.Models;
 using BracketCad.Core.Serialization;
@@ -27,20 +28,77 @@ internal static class Program
         {
             "validate" => RunValidate(args[1..]),
             "parse" => await RunParseAsync(args[1..]),
+            "generate-model" => RunGenerateModel(args[1..]),
             _ => UnknownCommand(args[0])
         };
     }
 
     private static int UnknownCommand(string command)
     {
-        Console.Error.WriteLine($"Unknown or not-yet-implemented command '{command}'. Phase A2-1 supports: parse, validate.");
+        Console.Error.WriteLine($"Unknown or not-yet-implemented command '{command}'. Phase A2-3 supports: parse, validate, generate-model.");
         PrintUsage();
         return 2;
     }
 
+    private static int RunGenerateModel(string[] args)
+    {
+        if (!TryParseCommonOptions(args, out var inputPath, out _, out var outputDir, out var options, out var error))
+        {
+            Console.Error.WriteLine(error);
+            return 2;
+        }
+
+        if (string.IsNullOrWhiteSpace(inputPath))
+        {
+            Console.Error.WriteLine("The --input <path> option is required.");
+            return 2;
+        }
+
+        if (string.IsNullOrWhiteSpace(outputDir))
+        {
+            Console.Error.WriteLine("The --out <directory> option is required.");
+            return 2;
+        }
+
+        try
+        {
+            var loaded = BracketParameterJsonLoader.LoadFromFile(inputPath, options);
+            var holeLayout = DesignValidator.ValidateOrThrow(loaded.Parameters);
+
+            var generator = new LBracketMeshGenerator();
+            var model = generator.Generate(loaded.Parameters, holeLayout, outputDir, options);
+
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                status = "generated",
+                parameters = loaded.Parameters,
+                assumptions = loaded.Assumptions,
+                model
+            }, PrettyJson));
+            return 0;
+        }
+        catch (BracketInputException ex)
+        {
+            Console.Error.WriteLine("Input validation FAILED (no 3D files written):");
+            PrintErrors(ex.Errors);
+            return 1;
+        }
+        catch (DesignRuleException ex)
+        {
+            Console.Error.WriteLine(JsonSerializer.Serialize(new
+            {
+                status = "invalid",
+                message = "DFM validation failed — no 3D files were written.",
+                violationCount = ex.Violations.Count,
+                violations = ex.Violations
+            }, PrettyJson));
+            return 1;
+        }
+    }
+
     private static int RunValidate(string[] args)
     {
-        if (!TryParseCommonOptions(args, out var inputPath, out _, out var options, out var error))
+        if (!TryParseCommonOptions(args, out var inputPath, out _, out _, out var options, out var error))
         {
             Console.Error.WriteLine(error);
             return 2;
@@ -91,7 +149,7 @@ internal static class Program
 
     private static async Task<int> RunParseAsync(string[] args)
     {
-        if (!TryParseCommonOptions(args, out _, out var requestText, out var options, out var error))
+        if (!TryParseCommonOptions(args, out _, out var requestText, out _, out var options, out var error))
         {
             Console.Error.WriteLine(error);
             return 2;
@@ -124,11 +182,13 @@ internal static class Program
         string[] args,
         out string? inputPath,
         out string? requestText,
+        out string? outputDir,
         out BracketPolicyOptions options,
         out string? error)
     {
         inputPath = null;
         requestText = null;
+        outputDir = null;
         double? defaultWidthMm = null;
         bool allowDefaultBendRadius = false;
         error = null;
@@ -146,6 +206,16 @@ internal static class Program
                         return false;
                     }
                     inputPath = args[++i];
+                    break;
+                case "--out":
+                case "-o":
+                    if (i + 1 >= args.Length)
+                    {
+                        error = "Missing value for --out.";
+                        options = new BracketPolicyOptions();
+                        return false;
+                    }
+                    outputDir = args[++i];
                     break;
                 case "--text":
                 case "-t":
@@ -209,9 +279,10 @@ internal static class Program
 
     private static void PrintUsage()
     {
-        Console.WriteLine("BracketCad CLI (Phase A2-2)");
+        Console.WriteLine("BracketCad CLI (Phase A2-3)");
         Console.WriteLine("Usage:");
         Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- parse --text \"<request>\" [--default-width <mm>] [--default-bend-radius-to-thickness]");
         Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- validate --input <file.json> [--default-width <mm>] [--default-bend-radius-to-thickness]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-model --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness]");
     }
 }
