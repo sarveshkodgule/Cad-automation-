@@ -32,3 +32,8 @@ outputs/
 # OS
 .DS_Store
 Thumbs.db
+
+# Local/internal agent instructions & unrelated files (kept locally, not tracked in Git)
+Antigravity.md
+README_FOR_CODING_AGENT.md
+prompts/
