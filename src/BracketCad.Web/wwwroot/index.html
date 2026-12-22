@@ -112,38 +112,78 @@
   ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
   ::-webkit-scrollbar-thumb:hover { background: #475569; }
 
-  /* Dedicated AI Prompt / Chat panel in left sidebar */
+  /* ChatGPT / Claude / Gemini style AI panel in left sidebar */
+  aside.left { padding: 0; gap: 0; overflow: hidden; }
   .ai-panel {
-    background: #020617; border: 1px solid #1d4ed8; border-radius: 8px; padding: 10px;
-    display: flex; flex-direction: column; gap: 7px;
+    flex: 1; min-height: 0; display: flex; flex-direction: column;
+    background: #0b1120; border: none; border-radius: 0; padding: 0;
+  }
+  .ai-head {
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .ai-head .title { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700; color: #f1f5f9; }
+  .ai-head .spark {
+    width: 18px; height: 18px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #2563eb, #06b6d4); font-size: 10px; color: #fff;
   }
   .ai-log {
-    max-height: 112px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;
-    font-size: 10.5px; color: #cbd5e1;
+    flex: 1; min-height: 0; overflow-y: auto; padding: 12px;
+    display: flex; flex-direction: column; gap: 10px; font-size: 12px; line-height: 1.45;
   }
   .ai-msg {
-    padding: 6px 8px; border-radius: 6px; background: #0f172a; border: 1px solid var(--border);
-    line-height: 1.35;
+    max-width: 92%; padding: 8px 11px; border-radius: 12px; white-space: pre-wrap; word-wrap: break-word;
+    background: #131c31; border: 1px solid #1e293b; color: #e2e8f0; align-self: flex-start;
+    border-bottom-left-radius: 4px;
   }
-  .ai-msg.user { border-color: #334155; background: #172554; color: #dbeafe; }
-  .ai-msg.ok { border-color: rgba(34,197,94,0.45); background: rgba(5,46,22,0.55); color: #bbf7d0; }
-  .ai-msg.bad { border-color: rgba(239,68,68,0.55); background: rgba(69,10,10,0.55); color: #fecaca; }
-  .ai-panel textarea {
-    width: 100%; min-height: 82px; resize: vertical; background: #0b1120; color: #f8fafc;
-    border: 1px solid #334155; border-radius: 6px; padding: 8px; font-size: 12px; font-family: inherit; outline: none;
+  .ai-msg.user {
+    background: #1d4ed8; border-color: #2563eb; color: #eff6ff; align-self: flex-end;
+    border-bottom-left-radius: 12px; border-bottom-right-radius: 4px;
   }
-  .ai-panel textarea:focus { border-color: #3b82f6; }
-  .ai-row { display: flex; gap: 6px; align-items: center; }
-  .ai-row label { font-size: 10px; color: var(--muted); white-space: nowrap; }
-  .ai-row input {
-    width: 62px; background: #0b1120; color: #f8fafc; border: 1px solid #334155;
-    border-radius: 5px; padding: 5px 6px; font-size: 11px; text-align: center;
+  .ai-msg.ok {
+    background: rgba(20, 83, 45, 0.35); border-color: rgba(34, 197, 94, 0.4); color: #dcfce7;
   }
-  .ai-row button.gen {
-    flex: 1; background: linear-gradient(135deg, #2563eb, #0284c7); color: #fff; border: none;
-    border-radius: 6px; padding: 7px 12px; font-weight: 700; font-size: 12px; cursor: pointer;
+  .ai-msg.bad {
+    background: rgba(127, 29, 29, 0.38); border-color: rgba(239, 68, 68, 0.45); color: #fee2e2;
   }
-  .ai-row button.gen:hover { filter: brightness(1.1); }
+  .ai-composer {
+    padding: 10px; border-top: 1px solid var(--border); background: #070d1a;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .ai-input-wrap {
+    display: flex; align-items: flex-end; gap: 6px; background: #0f172a;
+    border: 1px solid #334155; border-radius: 12px; padding: 7px 8px 7px 11px;
+  }
+  .ai-input-wrap:focus-within { border-color: #3b82f6; }
+  .ai-input-wrap textarea {
+    flex: 1; min-height: 24px; max-height: 96px; resize: none; background: transparent; color: #f8fafc;
+    border: none; padding: 2px 0; font-size: 12.5px; font-family: inherit; outline: none; line-height: 1.4;
+  }
+  .ai-send {
+    width: 30px; height: 30px; border-radius: 8px; border: none; flex: 0 0 30px;
+    background: linear-gradient(135deg, #2563eb, #0284c7); color: #fff; font-weight: 700;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 13px;
+  }
+  .ai-send:hover { filter: brightness(1.12); }
+  .ai-send:disabled { opacity: 0.45; cursor: not-allowed; }
+  .ai-meta-row {
+    display: flex; gap: 6px; align-items: center; font-size: 10.5px; color: var(--muted);
+  }
+  .ai-meta-row select, .ai-meta-row input {
+    background: #0f172a; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 6px;
+    padding: 3px 6px; font-size: 10.5px;
+  }
+  details.manual-controls {
+    border-top: 1px solid var(--border); background: #0b1120; max-height: 44%; overflow-y: auto;
+  }
+  details.manual-controls > summary {
+    padding: 9px 12px; cursor: pointer; font-size: 10.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.08em; color: #93c5fd; list-style: none;
+    display: flex; justify-content: space-between; align-items: center; user-select: none;
+  }
+  details.manual-controls > summary::after { content: "▾"; color: #64748b; }
+  details.manual-controls[open] > summary::after { content: "▴"; }
+  .manual-body { padding: 0 12px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
   svg#dxfSvg { width: 100%; height: 100%; display: block; background: #070d1a; cursor: grab; touch-action: none; }
   svg#dxfSvg:active { cursor: grabbing; }
 
@@ -193,43 +233,47 @@
 </header>
 
 <div class="workspace">
-  <!-- Left: AI Chat + Feature & Parameter Tree -->
-  <aside>
+  <!-- Left: ChatGPT-style AI Assistant + Collapsible Manual Controls -->
+  <aside class="left">
     <div class="ai-panel">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <p class="sec-title" style="margin:0;">AI Design Assistant</p>
-        <button onclick="document.getElementById('aiLog').innerHTML=''" style="background:transparent;border:none;color:#64748b;font-size:10px;cursor:pointer;padding:0;">Clear</button>
+      <div class="ai-head">
+        <span class="title"><span class="spark">&#10022;</span> Design Assistant</span>
+        <button onclick="resetChat()" style="background:transparent;border:none;color:#64748b;font-size:10.5px;cursor:pointer;padding:2px 6px;border-radius:4px;">New chat</button>
       </div>
       <div id="aiLog" class="ai-log">
-        <div class="ai-msg">Describe an L-bracket or ask for any change (size, thickness, bend radius, holes, or units).</div>
+        <div class="ai-msg">Describe any L-bracket or ask for a change — like &ldquo;make thickness 6mm&rdquo; or &ldquo;add 1 more hole&rdquo;.</div>
       </div>
-      <textarea id="prompt" placeholder="e.g. Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.">Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.</textarea>
-      <div class="ai-row">
-        <label for="material">Material</label>
-        <select id="material" onchange="generateFromSliders()" style="flex:1;background:#0b1120;color:#f8fafc;border:1px solid #334155;border-radius:5px;padding:4px 6px;font-size:11px;">
-          <option value="7.85" selected>Mild Steel (7.85 g/cm³)</option>
-          <option value="8.00">Stainless 304 (8.00 g/cm³)</option>
-          <option value="2.70">Aluminum 6061 (2.70 g/cm³)</option>
-        </select>
-      </div>
-      <div class="ai-row">
-        <label for="defaultWidth">Default W (mm)</label>
-        <input id="defaultWidth" type="number" value="60" step="1" title="Explicit default width (mm) if omitted from prompt" />
-        <button class="gen" onclick="generateFromPrompt()">Apply / Generate</button>
-      </div>
-    </div>
-
-    <div>
-      <p class="sec-title">Presets</p>
-      <div class="presets">
-        <button onclick="applyPreset(100,80,40,3,3,8,2)">Case 1</button>
-        <button onclick="applyPreset(400,250,100,8,10,16,4)">Case 2</button>
-        <button class="danger" onclick="applyPreset(60,50,20,1.5,2,12,3)">Case 3</button>
+      <div class="ai-composer">
+        <div class="ai-input-wrap">
+          <textarea id="prompt" rows="2" placeholder="Message Design Assistant..."></textarea>
+          <button id="sendBtn" class="ai-send" onclick="generateFromPrompt()" title="Send (Enter)">&#8593;</button>
+        </div>
+        <div class="ai-meta-row">
+          <select id="material" onchange="generateFromSliders()" style="flex:1;" title="Material density">
+            <option value="7.85" selected>Mild Steel (7.85 g/cm³)</option>
+            <option value="8.00">Stainless 304 (8.00 g/cm³)</option>
+            <option value="2.70">Aluminum 6061 (2.70 g/cm³)</option>
+          </select>
+          <label for="defaultWidth">W</label>
+          <input id="defaultWidth" type="number" value="60" step="1" style="width:46px;text-align:center;" title="Default width (mm) if omitted" />
+        </div>
       </div>
     </div>
 
-    <div>
-      <p class="sec-title">Parametric Controls (Live)</p>
+    <details class="manual-controls">
+      <summary>Manual Controls &amp; Presets</summary>
+      <div class="manual-body">
+        <div>
+          <p class="sec-title">Presets</p>
+          <div class="presets">
+            <button onclick="applyPreset(100,80,40,3,3,8,2)">Case 1</button>
+            <button onclick="applyPreset(400,250,100,8,10,16,4)">Case 2</button>
+            <button class="danger" onclick="applyPreset(60,50,20,1.5,2,12,3)">Case 3</button>
+          </div>
+        </div>
+
+        <div>
+          <p class="sec-title">Parametric Controls (Live)</p>
       <div class="param" id="p-l1">
         <div class="param-top"><label>Leg 1 Length (L1)</label><input id="l1" type="number" value="100" step="5" /></div>
         <input id="l1r" type="range" min="40" max="500" step="5" value="100" />
@@ -270,6 +314,8 @@
         <div><span>Leg 2 Through-Holes</span><small id="ftH2">2 × Ø8</small></div>
       </div>
     </div>
+      </div>
+    </details>
   </aside>
 
   <!-- Center: Viewport + Floating Prompt Bar -->
@@ -413,19 +459,25 @@ function appendAiMsg(text, cls = '') {
   log.scrollTop = log.scrollHeight;
 }
 
+function resetChat() {
+  document.getElementById('aiLog').innerHTML =
+    '<div class="ai-msg">Describe any L-bracket or ask for a change — like \u201cmake thickness 6mm\u201d or \u201cadd 1 more hole\u201d.</div>';
+}
+
 async function generateFromPrompt() {
   const promptEl = document.getElementById('prompt');
   const defaultWidthEl = document.getElementById('defaultWidth');
   const materialEl = document.getElementById('material');
-  const btn = document.querySelector('.ai-row button.gen');
+  const btn = document.getElementById('sendBtn');
   const txt = promptEl.value.trim();
   if (!txt) return;
 
   appendAiMsg(txt, 'user');
-  const dw = defaultWidthEl.value.trim();
+  promptEl.value = '';
   const prevBtnText = btn ? btn.textContent : '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Applying...'; }
+  if (btn) { btn.disabled = true; btn.textContent = '…'; }
 
+  const dw = defaultWidthEl.value.trim();
   try {
     // Send live currentParameters so follow-ups like "make thickness 8mm" or "add 1 more hole" update dynamically!
     const looksLikeFullDesign = /\b\d+(?:\.\d+)?\s*(?:mm|cm|in|inch|inches|m)\s*(?:by|x|×)\s*\d+/i.test(txt);
@@ -441,7 +493,6 @@ async function generateFromPrompt() {
       const userNotes = (data.warnings || []).filter(w => !/LLM adapter|BRACKETCAD_LLM_API_KEY|rule-based parser/i.test(w));
       const summary = `L1 ${p.leg1LengthMm} · L2 ${p.leg2LengthMm} · W ${p.widthMm} · T ${p.thicknessMm} · R ${p.bendRadiusMm} · D ${p.holeDiameterMm} · N ${p.holesPerLeg} (${data.mass.massGrams.toFixed(1)} g)`;
       appendAiMsg(userNotes.length ? `${userNotes.join(' ')}\n${summary}` : `Updated: ${summary}`, 'ok');
-      promptEl.value = '';
     } else if (data) {
       const msg = (data.violations && data.violations.length)
         ? `Blocked by DFM (${data.violationCount} violation(s)). See inspector.`
