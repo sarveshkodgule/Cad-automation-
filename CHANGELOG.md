@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Phase A2-5 — End-to-end integration, outputs, documentation, and final audit
+- Added CLI `generate-all` command accepting either `--input <file.json>` or `--text "<request>"`, producing `bracket.stl`, `bracket.obj`, `bracket.dxf`, and `manifest.json` for valid cases, and `validation_report.json` only (zero CAD files) for invalid cases.
+- Added `EndToEndPipelineTests` verifying full NL and structured JSON pipelines and Case 3 fail-closed behavior.
+- Generated and committed final submission artifacts in `outputs/case1/`, `outputs/case2/`, and `outputs/case3/`.
+- Updated `README.md` with full setup instructions, PowerShell runbook, geometric math explanation, and live rendered preview (`docs/case1_cad_preview.png`).
+
 ### Phase A2-4 — Layered 2D DXF manufacturing drawing
 - Added `IxMilia.Dxf` (`0.8.4`) to `BracketCad.Core`.
 - Added `DrawingGenerator` generating millimetre DXF drawings with the exact 4 required layers (`VISIBLE_EDGES`, `CENTERLINES`, `DIMENSIONS`, `TITLE_BLOCK`), front & top orthographic views, dynamic annotation offsets scaled for `100-400 mm`, and title block with parameters and mild-steel mass.

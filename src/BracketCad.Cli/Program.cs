@@ -31,15 +31,169 @@ internal static class Program
             "parse" => await RunParseAsync(args[1..]),
             "generate-model" => RunGenerateModel(args[1..]),
             "generate-drawing" => RunGenerateDrawing(args[1..]),
+            "generate-all" => await RunGenerateAllAsync(args[1..]),
             _ => UnknownCommand(args[0])
         };
     }
 
     private static int UnknownCommand(string command)
     {
-        Console.Error.WriteLine($"Unknown or not-yet-implemented command '{command}'. Phase A2-4 supports: parse, validate, generate-model, generate-drawing.");
+        Console.Error.WriteLine($"Unknown command '{command}'. Supported: parse, validate, generate-model, generate-drawing, generate-all.");
         PrintUsage();
         return 2;
+    }
+
+    private static async Task<int> RunGenerateAllAsync(string[] args)
+    {
+        if (!TryParseCommonOptions(args, out var inputPath, out var requestText, out var outputDir, out var options, out var error))
+        {
+            Console.Error.WriteLine(error);
+            return 2;
+        }
+
+        if (string.IsNullOrWhiteSpace(inputPath) == string.IsNullOrWhiteSpace(requestText))
+        {
+            Console.Error.WriteLine("Provide exactly one of --input <file.json> or --text \"<request>\".");
+            return 2;
+        }
+
+        if (string.IsNullOrWhiteSpace(outputDir))
+        {
+            Console.Error.WriteLine("The --out <directory> option is required.");
+            return 2;
+        }
+
+        BracketParameters parameters;
+        IReadOnlyList<string> assumptions;
+        IReadOnlyList<string> warnings = [];
+        string sourceMode;
+
+        if (!string.IsNullOrWhiteSpace(requestText))
+        {
+            sourceMode = "natural_language";
+            var parser = PythonIntentParserClient.CreateDefault(FindRepositoryRoot());
+            var parseResult = await parser.ParseAsync(requestText, options);
+            warnings = parseResult.Warnings;
+
+            if (!parseResult.IsSuccess || parseResult.Parameters is null)
+            {
+                Directory.CreateDirectory(outputDir);
+                var parseReport = new
+                {
+                    status = "parse_error",
+                    sourceMode,
+                    generatedAtUtc = DateTimeOffset.UtcNow,
+                    assumptions = parseResult.Assumptions,
+                    warnings,
+                    errors = parseResult.Errors,
+                    artifacts = Array.Empty<string>()
+                };
+                var reportPath = Path.Combine(outputDir, "validation_report.json");
+                File.WriteAllText(reportPath, JsonSerializer.Serialize(parseReport, PrettyJson));
+                Console.Error.WriteLine(JsonSerializer.Serialize(parseReport, PrettyJson));
+                return 1;
+            }
+
+            parameters = parseResult.Parameters;
+            assumptions = parseResult.Assumptions;
+        }
+        else
+        {
+            sourceMode = "structured_json";
+            try
+            {
+                var loaded = BracketParameterJsonLoader.LoadFromFile(inputPath!, options);
+                parameters = loaded.Parameters;
+                assumptions = loaded.Assumptions;
+            }
+            catch (BracketInputException ex)
+            {
+                Directory.CreateDirectory(outputDir);
+                var inputReport = new
+                {
+                    status = "input_error",
+                    sourceMode,
+                    generatedAtUtc = DateTimeOffset.UtcNow,
+                    errors = ex.Errors,
+                    artifacts = Array.Empty<string>()
+                };
+                File.WriteAllText(Path.Combine(outputDir, "validation_report.json"), JsonSerializer.Serialize(inputReport, PrettyJson));
+                Console.Error.WriteLine(JsonSerializer.Serialize(inputReport, PrettyJson));
+                return 1;
+            }
+        }
+
+        var validation = DesignValidator.Validate(parameters);
+        if (!validation.IsValid || validation.HoleLayout is null)
+        {
+            Directory.CreateDirectory(outputDir);
+            var report = new
+            {
+                status = "invalid",
+                sourceMode,
+                generatedAtUtc = DateTimeOffset.UtcNow,
+                message = "DFM validation failed — no STL, OBJ, or DXF files were generated.",
+                parameters,
+                assumptions,
+                warnings,
+                violationCount = validation.Violations.Count,
+                violations = validation.Violations,
+                artifacts = Array.Empty<string>()
+            };
+            var reportPath = Path.Combine(outputDir, "validation_report.json");
+            File.WriteAllText(reportPath, JsonSerializer.Serialize(report, PrettyJson));
+            Console.Error.WriteLine(JsonSerializer.Serialize(report, PrettyJson));
+            return 1;
+        }
+
+        var holeLayout = validation.HoleLayout;
+        var model = new LBracketMeshGenerator().Generate(parameters, holeLayout, outputDir, options);
+        var drawing = new DrawingGenerator().Generate(parameters, holeLayout, model.Mass, outputDir);
+
+        var manifest = new
+        {
+            status = "generated",
+            generatorVersion = "1.0.0",
+            sourceMode,
+            generatedAtUtc = DateTimeOffset.UtcNow,
+            parameters,
+            assumptions,
+            warnings,
+            holeLayout,
+            mass = model.Mass,
+            model = new
+            {
+                stlFile = Path.GetFileName(model.StlPath),
+                objFile = Path.GetFileName(model.ObjPath),
+                boundingBox = model.BoundingBox,
+                triangleCount = model.TriangleCount,
+                holeCount = model.HoleCount,
+                innerBendRadiusMm = model.InnerBendRadiusMm,
+                outerBendRadiusMm = model.OuterBendRadiusMm,
+                meshVolumeMm3 = model.MeshVolumeMm3
+            },
+            drawing = new
+            {
+                dxfFile = Path.GetFileName(drawing.DxfPath),
+                layers = drawing.Layers,
+                sheetWidthMm = drawing.SheetWidthMm,
+                sheetHeightMm = drawing.SheetHeightMm,
+                annotationOffsetMm = drawing.AnnotationOffsetMm
+            },
+            artifacts = new[]
+            {
+                Path.GetFileName(model.StlPath),
+                Path.GetFileName(model.ObjPath),
+                Path.GetFileName(drawing.DxfPath),
+                "manifest.json"
+            }
+        };
+
+        var manifestPath = Path.Combine(outputDir, "manifest.json");
+        var manifestJson = JsonSerializer.Serialize(manifest, PrettyJson);
+        File.WriteAllText(manifestPath, manifestJson);
+        Console.WriteLine(manifestJson);
+        return 0;
     }
 
     private static int RunGenerateDrawing(string[] args)
@@ -336,11 +490,12 @@ internal static class Program
 
     private static void PrintUsage()
     {
-        Console.WriteLine("BracketCad CLI (Phase A2-4)");
+        Console.WriteLine("BracketCad CLI v1.0.0");
         Console.WriteLine("Usage:");
         Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- parse --text \"<request>\" [--default-width <mm>] [--default-bend-radius-to-thickness]");
         Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- validate --input <file.json> [--default-width <mm>] [--default-bend-radius-to-thickness]");
         Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-model --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness]");
         Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-drawing --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-all (--input <file.json> | --text \"<request>\") --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness]");
     }
 }

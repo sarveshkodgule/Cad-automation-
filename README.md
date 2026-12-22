@@ -1,38 +1,142 @@
-# Parametric L-Bracket CAD Automation
+# AI-Assisted Parametric L-Bracket CAD Automation
 
-AI-assisted parametric L-bracket design automation engine using **C# / .NET 10** and **Python 3.14**.
+A C# / .NET 10 and Python 3.14 design automation engine that simulates an Autodesk Inventor workflow without requiring an Inventor license. It accepts either a **plain-English request** or **structured JSON**, validates **Design for Manufacturing (DFM)** rules deterministically, calculates mild-steel mass, generates a **3D model (`.stl` / `.obj`)**, and exports a **4-layer 2D manufacturing drawing (`.dxf`)**.
 
-## Pipeline
+![Case 1 Live Rendered 2D DXF and 3D STL Outputs](docs/case1_cad_preview.png)
+
+---
+
+## Pipeline Architecture
 
 ```text
-Natural language -> Python IntentParser -> strict JSON -> C# BracketParameters
-  -> DesignValidator (DFM) -> HoleLayoutCalculator -> ModelGenerator (STL/OBJ)
-  -> DrawingGenerator (DXF, 4 layers)
+Natural language ─► Python IntentParser ─► strict JSON ─┐
+                                                        ├─► C# BracketParameterJsonLoader
+Structured JSON (bypasses NLP) ─────────────────────────┘
+        │
+        ▼
+C# DesignValidator (DFM-00..05, fail-closed, collects all violations)
+        ├── FAIL ─► DesignRuleException + validation_report.json (ZERO CAD files)
+        └── PASS ─► HoleLayoutCalculator (2N holes)
+                      ├──► MassCalculator (7.85 g/cm³ mild steel)
+                      ├──► LBracketMeshGenerator ─► bracket.stl + bracket.obj
+                      └──► DrawingGenerator (IxMilia.Dxf) ─► bracket.dxf (4 layers) + manifest.json
 ```
 
-Structured JSON bypasses NLP and enters strict C# validation directly.
+**Why this separation matters:** Probabilistic NLP interpretation never touches geometry directly and can never bypass deterministic engineering safety rules. Parser output is always re-validated in C#.
 
-## Status
+---
 
-- **Phase A2-0 (current):** Solution setup, `BracketParameters`, strict JSON schema & loader, `testdata/` fixtures, and approved geometry assumptions.
-- **Upcoming:** `A2-1` (Python NLP parser), `A2-2` (DFM validator & hole layout), `A2-3` (3D STL/OBJ & mass), `A2-4` (4-layer DXF), `A2-5` (end-to-end integration).
+## Repository Structure
 
-## Requirements
+```text
+├── BracketCad.sln
+├── src/
+│   ├── BracketCad.Core/
+│   │   ├── Models/          # BracketParameters, BracketPolicyOptions
+│   │   ├── Serialization/   # Strict BracketParameterJsonLoader
+│   │   ├── Intent/          # IIntentParser, PythonIntentParserClient (ArgumentList + timeout)
+│   │   ├── Validation/      # DesignValidator, DesignRuleException, DesignViolation
+│   │   ├── Geometry/        # HoleLayoutCalculator, MassCalculator, TriangleMesh, LBracketMeshGenerator
+│   │   └── Drawing/         # DrawingGenerator (IxMilia.Dxf, 4 required layers)
+│   ├── BracketCad.Cli/      # parse, validate, generate-model, generate-drawing, generate-all
+│   └── BracketCad.Intent/   # intent_parser.py, schema.json, requirements.txt
+├── tests/
+│   ├── BracketCad.Core.Tests/   # xUnit (schema, NLP bridge, DFM, 3D, DXF, E2E)
+│   └── intent_parser_tests/     # pytest (P01–P12 + CLI exit codes)
+├── testdata/                # case1_compact.json, case2_heavy_duty.json, case3_invalid.json
+├── outputs/                 # Generated submission deliverables (case1, case2, case3)
+└── docs/                    # GeometryAssumptions.md, TEST_MATRIX.md, Project_Plan_and_Overview.pdf
+```
 
+---
+
+## Geometric Math & Engineering Rules
+
+### 1. Coordinate System
+Right-handed Cartesian coordinates in **millimetres (mm)**:
+- `X` — horizontal leg (`L2`) from outer bend corner `(0, 0)` to `+L2`
+- `Z` — vertical leg (`L1`) from outer bend corner `(0, 0)` to `+L1`
+- `Y` — extrusion width (`W`) from `0` to `+W`
+
+### 2. Bend Geometry
+- Constant sheet thickness `T`.
+- Inner bend radius `R`, outer bend radius `R_out = R + T`, both centered at `(R + T, R + T)`.
+- Bend zone is a true **quarter-annulus** (not two intersecting boxes), extruded along `Y ∈ [0, W]`.
+
+### 3. DFM Rules & Hole Spacing
+1. **Minimum thickness (`DFM-01`):** `T >= 2.0 mm`
+2. **Hole-to-width ratio (`DFM-02`):** `D <= 0.5 * W`
+3. **Edge clearance (`DFM-03`):** last hole center distance from far edge `>= 1.5 * D`
+4. **Bend clearance (`DFM-04`):** first hole center distance from outer bend corner `>= R + T + 1.5 * D`
+5. **Hole fit & spacing (`DFM-05`):**
+   - Usable span: `S = (L - 1.5 * D) - (R + T + 1.5 * D)`
+   - For `N = 1`: valid if `S >= 0`, centered at `R + T + 1.5 * D + S / 2`.
+   - For `N >= 2`: pitch `P = S / (N - 1)`, valid if `P >= D`; holes placed at `d_i = R + T + 1.5 * D + i * P` on width centerline `Y = W / 2`.
+
+### 4. Exact Analytical Volume & Mild-Steel Mass
+- Bend cross-section area: `A_bend = (π / 4) * ((R + T)² - R²)`
+- Straight leg areas: `A_leg1 = (L1 - (R + T)) * T`, `A_leg2 = (L2 - (R + T)) * T`
+- Gross volume: `V_gross = (A_bend + A_leg1 + A_leg2) * W`
+- Subtract `2N` cylindrical through-holes: `V_holes = 2N * π * (D / 2)² * T`
+- Net volume: `V_net = V_gross - V_holes` (in `mm³`, divide by `1000` for `cm³`)
+- Mass (mild steel `ρ = 7.85 g/cm³`, configurable): `m = (V_net / 1000) * 7.85` grams
+
+### 5. Dynamic 2D DXF Scaling
+All annotation heights, leader offsets, margins, and view gaps scale from `ref = max(L1, L2, W)`:
+- `textHeight = clamp(0.032 * ref, 3.0, 14.0)`
+- `dimOffset = 2.8 * textHeight`
+- Exact 4 layers: `VISIBLE_EDGES`, `CENTERLINES`, `DIMENSIONS`, `TITLE_BLOCK`.
+
+---
+
+## Setup & Run Commands (Windows PowerShell)
+
+### Prerequisites
 - .NET SDK `10.0`
-- Python `3.11+` (local `.venv` with `jsonschema`, `pytest`, `ruff`)
+- Python `3.11+`
 
-## Commands (Windows PowerShell)
-
+### First-Time Setup
 ```powershell
-# .NET build & test
-dotnet build BracketCad.sln
-dotnet test BracketCad.sln --no-restore
-
-# Validate structured JSON (Phase A2-0: schema/contract validation)
-dotnet run --project src/BracketCad.Cli -- validate --input testdata/case1_compact.json
-dotnet run --project src/BracketCad.Cli -- validate --input testdata/case2_heavy_duty.json
-dotnet run --project src/BracketCad.Cli -- validate --input testdata/case3_invalid.json
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r src/BracketCad.Intent/requirements.txt
+dotnet restore BracketCad.sln
 ```
 
-See [docs/GeometryAssumptions.md](docs/GeometryAssumptions.md) for documented conventions and defaults.
+### Build, Test & Lint
+```powershell
+dotnet test BracketCad.sln --no-restore
+dotnet format BracketCad.sln --verify-no-changes
+.\.venv\Scripts\python.exe -m pytest tests/intent_parser_tests -v
+.\.venv\Scripts\ruff.exe check src/BracketCad.Intent tests/intent_parser_tests
+.\.venv\Scripts\ruff.exe format --check src/BracketCad.Intent tests/intent_parser_tests
+```
+
+### CLI Examples
+```powershell
+# Parse plain-English request (explicit default width disclosed in assumptions)
+dotnet run --project src/BracketCad.Cli --no-restore -- parse `
+  --text "Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg." `
+  --default-width 60
+
+# End-to-end generation from JSON (Case 1, Case 2, and blocked Case 3)
+dotnet run --project src/BracketCad.Cli --no-restore -- generate-all --input testdata/case1_compact.json --out outputs/case1
+dotnet run --project src/BracketCad.Cli --no-restore -- generate-all --input testdata/case2_heavy_duty.json --out outputs/case2
+dotnet run --project src/BracketCad.Cli --no-restore -- generate-all --input testdata/case3_invalid.json --out outputs/case3
+
+# End-to-end generation straight from plain English
+dotnet run --project src/BracketCad.Cli --no-restore -- generate-all `
+  --text "Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg." `
+  --default-width 60 --out outputs/nl_example
+```
+
+---
+
+## Required Test Cases & Generated Outputs
+
+| Case | L1 | L2 | W | T | R | D | N | Result | Mild Steel Mass |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| **Case 1: Compact** | 100 | 80 | 40 | 3 | 3 | 8 | 2 | **VALID** (`outputs/case1/`) | `160.18 g` |
+| **Case 2: Heavy-Duty** | 400 | 250 | 100 | 8 | 10 | 16 | 4 | **VALID** (`outputs/case2/`) | `3,893.01 g` |
+| **Case 3: Invalid DFM** | 60 | 50 | 20 | 1.5 | 2 | 12 | 3 | **BLOCKED** (`outputs/case3/validation_report.json` only — 0 CAD files) | — |
+
+See [docs/GeometryAssumptions.md](docs/GeometryAssumptions.md), [docs/TEST_MATRIX.md](docs/TEST_MATRIX.md), and [docs/Project_Plan_and_Overview.pdf](docs/Project_Plan_and_Overview.pdf) for full documentation.

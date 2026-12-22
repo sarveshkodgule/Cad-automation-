@@ -17,11 +17,20 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Generated CAD outputs
-outputs/
+# Generated CAD outputs (keep required submission cases tracked per assignment PDF)
+outputs/*
+!outputs/case1/
+!outputs/case2/
+!outputs/case3/
 *.stl
 *.obj
 *.dxf
+!outputs/case1/*.stl
+!outputs/case1/*.obj
+!outputs/case1/*.dxf
+!outputs/case2/*.stl
+!outputs/case2/*.obj
+!outputs/case2/*.dxf
 
 # Environment / secrets
 .env
