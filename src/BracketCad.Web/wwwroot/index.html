@@ -77,13 +77,17 @@
   .views.only-2d { grid-template-columns: 1fr; }
   .views.only-2d #pane3d { display: none; }
   .pane { position: relative; background: #070d1a; overflow: hidden; }
+  .pane-top {
+    position: absolute; top: 8px; left: 10px; right: 10px; z-index: 4;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none;
+  }
   .pane-label {
-    position: absolute; top: 10px; left: 12px; z-index: 4; font-size: 10.5px; font-weight: 700;
-    letter-spacing: 0.06em; color: #94a3b8; background: rgba(2,6,23,0.75); border: 1px solid #1e293b;
+    font-size: 10px; font-weight: 700; white-space: nowrap;
+    letter-spacing: 0.06em; color: #94a3b8; background: rgba(2,6,23,0.82); border: 1px solid #1e293b;
     padding: 3px 8px; border-radius: 5px; pointer-events: none;
   }
   .cam-bar {
-    position: absolute; top: 10px; right: 12px; z-index: 4; display: flex; gap: 4px;
+    display: flex; gap: 4px; pointer-events: auto; flex-wrap: nowrap;
   }
   .cam-bar button {
     background: rgba(15,23,42,0.82); color: #cbd5e1; border: 1px solid #334155; border-radius: 4px;
@@ -322,13 +326,15 @@
   <section class="stage">
     <div id="views" class="views">
       <div id="pane3d" class="pane">
-        <span class="pane-label">3D VIEWPORT</span>
-        <div class="cam-bar">
-          <button onclick="setCam('iso')">ISO</button>
-          <button onclick="setCam('front')">FRONT</button>
-          <button onclick="setCam('side')">SIDE</button>
-          <button onclick="setCam('top')">TOP</button>
-          <button id="wireBtn" onclick="toggleWire()">WIRE</button>
+        <div class="pane-top">
+          <span class="pane-label">3D</span>
+          <div class="cam-bar">
+            <button onclick="setCam('iso')">ISO</button>
+            <button onclick="setCam('front')">FRONT</button>
+            <button onclick="setCam('side')">SIDE</button>
+            <button onclick="setCam('top')">TOP</button>
+            <button id="wireBtn" onclick="toggleWire()">WIRE</button>
+          </div>
         </div>
         <canvas id="gl"></canvas>
         <div id="blockedOverlay" class="blocked-overlay">
@@ -339,11 +345,13 @@
         </div>
       </div>
       <div id="pane2d" class="pane">
-        <span class="pane-label">2D DXF &bull; SCROLL TO ZOOM &bull; DRAG TO PAN</span>
-        <div class="cam-bar">
-          <button onclick="zoomDxf(1.25)">+</button>
-          <button onclick="zoomDxf(0.8)">&minus;</button>
-          <button onclick="resetDxfView()">FIT</button>
+        <div class="pane-top">
+          <span class="pane-label">2D DXF</span>
+          <div class="cam-bar">
+            <button onclick="zoomDxf(1.25)">+</button>
+            <button onclick="zoomDxf(0.8)">&minus;</button>
+            <button onclick="resetDxfView()">FIT</button>
+          </div>
         </div>
         <svg id="dxfSvg" viewBox="0 0 600 420"></svg>
       </div>
