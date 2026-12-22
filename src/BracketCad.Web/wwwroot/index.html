@@ -40,7 +40,7 @@
 
   /* Workspace grid */
   .workspace {
-    display: grid; grid-template-columns: 268px 1fr 276px;
+    display: grid; grid-template-columns: 312px 1fr 276px;
     height: calc(100vh - 46px); position: relative;
   }
 
@@ -106,22 +106,40 @@
   .blocked-card h3 { margin: 0 0 6px 0; color: #fca5a5; font-size: 14px; }
   .blocked-card p { margin: 0; color: #fecaca; font-size: 12px; }
 
-  /* Floating bottom AI prompt bar (AdamCAD / Zoo.dev style) */
-  .prompt-bar {
-    background: #0b1120; border-top: 1px solid var(--border); padding: 9px 12px;
-    display: flex; align-items: center; gap: 8px;
+  /* Dedicated AI Prompt / Chat panel in left sidebar */
+  .ai-panel {
+    background: #020617; border: 1px solid #1d4ed8; border-radius: 8px; padding: 10px;
+    display: flex; flex-direction: column; gap: 7px;
   }
-  .prompt-bar input[type=text] {
-    flex: 1; background: #020617; color: #f8fafc; border: 1px solid #334155;
-    border-radius: 7px; padding: 8px 11px; font-size: 12.5px; outline: none;
+  .ai-log {
+    max-height: 112px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;
+    font-size: 10.5px; color: #cbd5e1;
   }
-  .prompt-bar input[type=text]:focus { border-color: #3b82f6; }
-  .prompt-bar input.dw { flex: 0 0 92px; text-align: center; }
-  .prompt-bar button.gen {
-    background: linear-gradient(135deg, #2563eb, #0284c7); color: #fff; border: none;
-    border-radius: 7px; padding: 8px 16px; font-weight: 700; font-size: 12.5px; cursor: pointer;
+  .ai-msg {
+    padding: 6px 8px; border-radius: 6px; background: #0f172a; border: 1px solid var(--border);
+    line-height: 1.35;
   }
-  .prompt-bar button.gen:hover { filter: brightness(1.1); }
+  .ai-msg.user { border-color: #334155; background: #172554; color: #dbeafe; }
+  .ai-msg.ok { border-color: rgba(34,197,94,0.45); background: rgba(5,46,22,0.55); color: #bbf7d0; }
+  .ai-msg.bad { border-color: rgba(239,68,68,0.55); background: rgba(69,10,10,0.55); color: #fecaca; }
+  .ai-panel textarea {
+    width: 100%; min-height: 82px; resize: vertical; background: #0b1120; color: #f8fafc;
+    border: 1px solid #334155; border-radius: 6px; padding: 8px; font-size: 12px; font-family: inherit; outline: none;
+  }
+  .ai-panel textarea:focus { border-color: #3b82f6; }
+  .ai-row { display: flex; gap: 6px; align-items: center; }
+  .ai-row label { font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .ai-row input {
+    width: 62px; background: #0b1120; color: #f8fafc; border: 1px solid #334155;
+    border-radius: 5px; padding: 5px 6px; font-size: 11px; text-align: center;
+  }
+  .ai-row button.gen {
+    flex: 1; background: linear-gradient(135deg, #2563eb, #0284c7); color: #fff; border: none;
+    border-radius: 6px; padding: 7px 12px; font-weight: 700; font-size: 12px; cursor: pointer;
+  }
+  .ai-row button.gen:hover { filter: brightness(1.1); }
+  svg#dxfSvg { width: 100%; height: 100%; display: block; background: #070d1a; cursor: grab; touch-action: none; }
+  svg#dxfSvg:active { cursor: grabbing; }
 
   /* Right inspector */
   .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -169,8 +187,21 @@
 </header>
 
 <div class="workspace">
-  <!-- Left: Feature & Parameter Tree -->
+  <!-- Left: AI Chat + Feature & Parameter Tree -->
   <aside>
+    <div class="ai-panel">
+      <p class="sec-title" style="margin:0;">AI Design Assistant (NLP)</p>
+      <div id="aiLog" class="ai-log">
+        <div class="ai-msg">Describe your L-bracket in plain English. Missing values are never guessed — all dimensions pass deterministic DFM safety rules.</div>
+      </div>
+      <textarea id="prompt" placeholder="e.g. Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.">Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.</textarea>
+      <div class="ai-row">
+        <label for="defaultWidth">Default W (mm)</label>
+        <input id="defaultWidth" type="number" value="60" step="1" title="Explicit default width (mm) if omitted from prompt" />
+        <button class="gen" onclick="generateFromPrompt()">Generate CAD</button>
+      </div>
+    </div>
+
     <div>
       <p class="sec-title">Presets</p>
       <div class="presets">
@@ -245,16 +276,14 @@
         </div>
       </div>
       <div id="pane2d" class="pane">
-        <span class="pane-label">2D DXF &bull; FRONT / SIDE / TOP (mm)</span>
+        <span class="pane-label">2D DXF &bull; SCROLL TO ZOOM &bull; DRAG TO PAN</span>
+        <div class="cam-bar">
+          <button onclick="zoomDxf(1.25)">+</button>
+          <button onclick="zoomDxf(0.8)">&minus;</button>
+          <button onclick="resetDxfView()">FIT</button>
+        </div>
         <svg id="dxfSvg" viewBox="0 0 600 420"></svg>
       </div>
-    </div>
-
-    <div class="prompt-bar">
-      <input id="prompt" type="text" placeholder="Type plain English, e.g. Design an L-bracket 200mm by 120mm, 5mm thick, radius 4mm, 3 holes of 10mm on each leg"
-        value="Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg." />
-      <input id="defaultWidth" class="dw" type="number" value="60" step="1" title="Explicit default width (mm) if omitted from prompt" />
-      <button class="gen" onclick="generateFromPrompt()">Generate</button>
     </div>
   </section>
 
@@ -292,6 +321,8 @@
 <script>
 let lastResult = null, tris = [], yaw = -0.68, pitch = 0.42, zoom = 1.0, wire = false;
 let dragging = false, lx = 0, ly = 0, timer = null;
+let dxfBaseBox = { x: 0, y: 0, w: 600, h: 420 }, dxfView = { x: 0, y: 0, w: 600, h: 420 };
+let dxfDragging = false, dlx = 0, dly = 0;
 const layerVis = { VISIBLE_EDGES: true, CENTERLINES: true, DIMENSIONS: true, TITLE_BLOCK: true };
 const rulesMeta = [
   ['DFM-01', 'Thickness (T ≥ 2.0 mm)'],
@@ -307,7 +338,7 @@ fields.forEach(f => {
   rng.oninput = () => { num.value = rng.value; scheduleGenerate(); };
   num.oninput = () => { rng.value = num.value; scheduleGenerate(); };
 });
-document.getElementById('prompt').onkeydown = e => { if (e.key === 'Enter') generateFromPrompt(); };
+document.getElementById('prompt').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); generateFromPrompt(); } };
 
 function scheduleGenerate() { clearTimeout(timer); timer = setTimeout(generateFromSliders, 120); }
 function setView(cls) {
@@ -356,9 +387,30 @@ async function generateFromSliders() {
   await callApi({ parameters: readParams() });
 }
 
+function appendAiMsg(text, cls = '') {
+  const log = document.getElementById('aiLog');
+  const div = document.createElement('div');
+  div.className = 'ai-msg ' + cls;
+  div.textContent = text;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
 async function generateFromPrompt() {
+  const txt = prompt.value.trim();
+  if (!txt) return;
+  appendAiMsg(txt, 'user');
   const dw = defaultWidth.value.trim();
-  await callApi({ text: prompt.value, defaultWidthMm: dw ? Number(dw) : null });
+  const data = await callApi({ text: txt, defaultWidthMm: dw ? Number(dw) : null });
+  if (data && data.status === 'generated') {
+    const p = data.parameters;
+    appendAiMsg(`Generated: L1=${p.leg1LengthMm}, L2=${p.leg2LengthMm}, W=${p.widthMm}, T=${p.thicknessMm}, R=${p.bendRadiusMm}, D=${p.holeDiameterMm}, N=${p.holesPerLeg} (${data.mass.massGrams.toFixed(1)} g)`, 'ok');
+  } else if (data) {
+    const msg = (data.violations && data.violations.length)
+      ? `Blocked by DFM (${data.violationCount} violation(s)). See inspector.`
+      : (data.errors ? data.errors.join(' ') : 'Request could not be parsed.');
+    appendAiMsg(msg, 'bad');
+  }
 }
 
 async function callApi(payload) {
@@ -380,7 +432,7 @@ async function callApi(payload) {
     document.getElementById('blockedOverlay').classList.add('show');
     ['dlStl','dlObj','dlDxf'].forEach(id => document.getElementById(id).disabled = true);
     renderRules(data.violations || [], data.errors || []);
-    return;
+    return data;
   }
 
   lastResult = data;
@@ -402,7 +454,8 @@ async function callApi(payload) {
   renderRules([], []);
   tris = parseStl(data.stlText);
   render3D();
-  renderDxf(data.dxfText);
+  renderDxf(data.dxfText, true);
+  return data;
 }
 
 function renderRules(violations, errors) {
@@ -501,7 +554,7 @@ function render3D() {
   });
 }
 
-function renderDxf(txt) {
+function renderDxf(txt, resetView = false) {
   const lines = txt.split(/\r?\n/), ents = [];
   let inEnt = false, cur = null;
   for (let i = 0; i + 1 < lines.length; i += 2) {
@@ -546,10 +599,50 @@ function renderDxf(txt) {
       html += `<text x="${px}" y="${py}" fill="${col}" font-family="Consolas,monospace" font-size="${e.r || 3.5}"${rot}>${(e.text || '').replace(/</g, '&lt;')}</text>`;
     }
   }
+  dxfBaseBox = { x: 0, y: 0, w: W, h: H };
   const svg = document.getElementById('dxfSvg');
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.innerHTML = html;
+  if (resetView || !dxfView.w) resetDxfView();
+  else applyDxfView();
 }
+
+function applyDxfView() {
+  document.getElementById('dxfSvg').setAttribute('viewBox', `${dxfView.x} ${dxfView.y} ${dxfView.w} ${dxfView.h}`);
+}
+function resetDxfView() {
+  dxfView = { ...dxfBaseBox };
+  applyDxfView();
+}
+function zoomDxf(factor, anchorX = null, anchorY = null) {
+  const nw = Math.max(dxfBaseBox.w * 0.12, Math.min(dxfBaseBox.w * 4.0, dxfView.w / factor));
+  const nh = nw * (dxfBaseBox.h / dxfBaseBox.w);
+  const fx = anchorX === null ? 0.5 : anchorX;
+  const fy = anchorY === null ? 0.5 : anchorY;
+  dxfView.x += (dxfView.w - nw) * fx;
+  dxfView.y += (dxfView.h - nh) * fy;
+  dxfView.w = nw;
+  dxfView.h = nh;
+  applyDxfView();
+}
+
+const dxfEl = document.getElementById('dxfSvg');
+dxfEl.onwheel = e => {
+  e.preventDefault();
+  const rect = dxfEl.getBoundingClientRect();
+  const fx = (e.clientX - rect.left) / rect.width;
+  const fy = (e.clientY - rect.top) / rect.height;
+  zoomDxf(e.deltaY < 0 ? 1.18 : 0.85, fx, fy);
+};
+dxfEl.onmousedown = e => { dxfDragging = true; dlx = e.clientX; dly = e.clientY; };
+window.addEventListener('mouseup', () => { dxfDragging = false; });
+window.addEventListener('mousemove', e => {
+  if (!dxfDragging) return;
+  const rect = dxfEl.getBoundingClientRect();
+  dxfView.x -= ((e.clientX - dlx) / rect.width) * dxfView.w;
+  dxfView.y -= ((e.clientY - dly) / rect.height) * dxfView.h;
+  dlx = e.clientX; dly = e.clientY;
+  applyDxfView();
+});
 
 function dl(name, text) {
   if (!text) return;
