@@ -29,6 +29,23 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 _SCHEMA_PATH = Path(__file__).with_name("schema.json")
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _load_dotenv(env_path: Path | None = None) -> None:
+    """Load key=value pairs from repo-root .env without overriding existing OS env vars."""
+    path = env_path or (_REPO_ROOT / ".env")
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
 
 _UNIT_TO_MM: dict[str, float] = {
     "mm": 1.0,
@@ -763,6 +780,7 @@ def parse_intent(
 
 
 def main(argv: list[str] | None = None) -> int:
+    _load_dotenv()
     arg_parser = argparse.ArgumentParser(
         description="Parse a natural-language L-bracket request into strict JSON."
     )
