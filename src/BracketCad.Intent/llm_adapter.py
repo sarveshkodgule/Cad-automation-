@@ -158,6 +158,7 @@ class OpenAiCompatibleIntentParser(BaseIntentParser):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {self._api_key}",
+                "User-Agent": "BracketCad/1.0",
             },
             method="POST",
         )
