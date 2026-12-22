@@ -14,6 +14,7 @@ public sealed record ModelGenerationResult(
     double InnerBendRadiusMm,
     double OuterBendRadiusMm,
     double MeshVolumeMm3,
+    ManifoldReport Manifold,
     MassReport Mass);
 
 /// <summary>

@@ -39,6 +39,15 @@ public sealed record BoundingBox(Vec3 Min, Vec3 Max)
 }
 
 /// <summary>
+/// Directed-edge manifold diagnostic summary for a triangle mesh.
+/// </summary>
+public sealed record ManifoldReport(
+    int TriangleCount,
+    int TotalDirectedEdges,
+    int UnmatchedDirectedEdges,
+    bool IsWatertightManifold);
+
+/// <summary>
 /// Lightweight pure-C# triangle mesh supporting bounding box, signed volume,
 /// and ASCII STL / OBJ export. Zero external CAD dependencies.
 /// </summary>
@@ -95,6 +104,48 @@ public sealed class TriangleMesh
     }
 
     public double ComputeSignedVolumeMm3() => _triangles.Sum(t => t.SignedVolume());
+
+    /// <summary>
+    /// Checks whether every directed edge (u -> v) has a matching opposite edge (v -> u).
+    /// Reports exact unmatched edge count without making false watertight claims.
+    /// </summary>
+    public ManifoldReport AnalyzeManifold(int decimalPlaces = 4)
+    {
+        var edgeCounts = new Dictionary<(string A, string B), int>();
+
+        string Key(Vec3 v) => string.Create(
+            CultureInfo.InvariantCulture,
+            $"{Math.Round(v.X, decimalPlaces)},{Math.Round(v.Y, decimalPlaces)},{Math.Round(v.Z, decimalPlaces)}");
+
+        void CountEdge(Vec3 from, Vec3 to)
+        {
+            var edge = (Key(from), Key(to));
+            edgeCounts[edge] = edgeCounts.TryGetValue(edge, out var c) ? c + 1 : 1;
+        }
+
+        foreach (var tri in _triangles)
+        {
+            CountEdge(tri.A, tri.B);
+            CountEdge(tri.B, tri.C);
+            CountEdge(tri.C, tri.A);
+        }
+
+        var unmatched = 0;
+        foreach (var ((a, b), count) in edgeCounts)
+        {
+            var reverseCount = edgeCounts.TryGetValue((b, a), out var r) ? r : 0;
+            if (reverseCount != count)
+            {
+                unmatched += Math.Abs(count - reverseCount);
+            }
+        }
+
+        return new ManifoldReport(
+            TriangleCount: _triangles.Count,
+            TotalDirectedEdges: _triangles.Count * 3,
+            UnmatchedDirectedEdges: unmatched,
+            IsWatertightManifold: _triangles.Count > 0 && unmatched == 0);
+    }
 
     public void WriteStl(string path, string solidName = "l_bracket")
     {

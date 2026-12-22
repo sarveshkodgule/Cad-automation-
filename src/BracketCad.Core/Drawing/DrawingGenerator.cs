@@ -85,14 +85,17 @@ public sealed class DrawingGenerator
         var titleBlockW = Math.Max(textH * 34.0, l2 * 1.15);
         var titleBlockH = textH * 11.5;
 
-        // View origins
+        // View origins (Front left, Side middle showing Leg1 holes, Top right showing Leg2 holes)
         var frontX = margin;
         var frontY = margin + titleBlockH + (textH * 3.0);
 
-        var topX = frontX + l2 + viewGap;
+        var sideX = frontX + l2 + viewGap;
+        var sideY = frontY;
+
+        var topX = sideX + w + viewGap;
         var topY = frontY + Math.Max(0.0, (l1 - w) / 2.0);
 
-        // Compute sheet bounds cleanly enclosing both views, dimensions, and title block.
+        // Compute sheet bounds cleanly enclosing all three orthographic views, dimensions, and title block.
         var contentRight = Math.Max(topX + l2 + dimOffset + (textH * 6.0), frontX + titleBlockW + margin);
         var sheetWidth = contentRight + margin;
         var sheetHeight = Math.Max(frontY + l1, topY + w) + dimOffset + margin + (textH * 2.0);
@@ -100,7 +103,10 @@ public sealed class DrawingGenerator
         // 1. FRONT VIEW (L-profile showing L1, L2, T, R)
         DrawFrontView(dxf, frontX, frontY, l1, l2, t, r, outerR, textH, dimOffset, arrowSize);
 
-        // 2. TOP VIEW (Width W, hole circles, centerlines, D and spacing)
+        // 2. SIDE VIEW (Vertical leg Leg1: Width W, N hole circles, centerlines, spacing)
+        DrawSideView(dxf, sideX, sideY, w, l1, outerR, d, holeLayout, textH, dimOffset, arrowSize);
+
+        // 3. TOP VIEW (Horizontal leg Leg2: Width W, N hole circles, centerlines, D and spacing)
         DrawTopView(dxf, topX, topY, l2, w, outerR, d, holeLayout, textH, dimOffset, arrowSize);
 
         // 3. BORDER & TITLE BLOCK
@@ -171,6 +177,59 @@ public sealed class DrawingGenerator
         var leaderY = cy + (textH * 2.2);
         AddLine(dxf, LayerDimensions, arcPtX, arcPtY, leaderX, leaderY);
         AddText(dxf, LayerDimensions, leaderX + (textH * 0.3), leaderY, textH, $"R = {r:0.##} mm");
+    }
+
+    private static void DrawSideView(
+        DxfFile dxf,
+        double ox,
+        double oy,
+        double w,
+        double l1,
+        double outerR,
+        double d,
+        HoleLayout holeLayout,
+        double textH,
+        double dimOffset,
+        double arrowSize)
+    {
+        // Outer rectangle (W x L1)
+        AddLine(dxf, LayerVisibleEdges, ox, oy, ox + w, oy);
+        AddLine(dxf, LayerVisibleEdges, ox + w, oy, ox + w, oy + l1);
+        AddLine(dxf, LayerVisibleEdges, ox + w, oy + l1, ox, oy + l1);
+        AddLine(dxf, LayerVisibleEdges, ox, oy + l1, ox, oy);
+
+        // Bend tangent transition line at z = R + T
+        AddLine(dxf, LayerVisibleEdges, ox, oy + outerR, ox + w, oy + outerR);
+
+        // Vertical symmetry centerline along Leg1 width center (W / 2)
+        var midX = ox + (w / 2.0);
+        var ext = textH * 1.2;
+        AddLine(dxf, LayerCenterlines, midX, oy - ext, midX, oy + l1 + ext);
+
+        // Leg1 mounting hole circles + center marks
+        var holeRadius = d / 2.0;
+        var mark = holeRadius + (textH * 0.55);
+        foreach (var hole in holeLayout.Leg1Holes)
+        {
+            var hy = oy + hole.DistanceFromOuterCornerMm;
+            dxf.Entities.Add(new DxfCircle(new DxfPoint(midX, hy, 0), holeRadius) { Layer = LayerVisibleEdges });
+            AddLine(dxf, LayerCenterlines, midX - mark, hy, midX + mark, hy);
+            AddLine(dxf, LayerCenterlines, midX, hy - mark, midX, hy + mark);
+        }
+
+        // View label
+        AddText(dxf, LayerDimensions, ox, oy - dimOffset - (textH * 2.4), textH * 1.15, "SIDE VIEW (LEG 1)");
+
+        // Width W below side view
+        DrawHorizontalDimension(dxf, ox, ox + w, oy - dimOffset, oy, textH, arrowSize, $"W = {w:0.##} mm");
+
+        // Vertical hole spacing P1 (when N >= 2)
+        if (holeLayout.Leg1Holes.Count >= 2 && holeLayout.Leg1SpacingMm is double spacing)
+        {
+            var h0y = oy + holeLayout.Leg1Holes[0].DistanceFromOuterCornerMm;
+            var h1y = oy + holeLayout.Leg1Holes[1].DistanceFromOuterCornerMm;
+            DrawVerticalDimension(dxf, ox + w + dimOffset, h0y, h1y, ox + w, textH, arrowSize, $"P1 = {spacing:0.##} mm");
+        }
     }
 
     private static void DrawTopView(

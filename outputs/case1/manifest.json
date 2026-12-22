@@ -2,7 +2,7 @@
   "status": "generated",
   "generatorVersion": "1.0.0",
   "sourceMode": "structured_json",
-  "generatedAtUtc": "2026-12-22T08:14:29.9118515+00:00",
+  "generatedAtUtc": "2026-12-22T08:40:23.2771453+00:00",
   "parameters": {
     "leg1LengthMm": 100,
     "leg2LengthMm": 80,
@@ -143,7 +143,7 @@
       "DIMENSIONS",
       "TITLE_BLOCK"
     ],
-    "sheetWidthMm": 261.76000000000005,
+    "sheetWidthMm": 333.76,
     "sheetHeightMm": 203.36000000000004,
     "annotationOffsetMm": 8.959999999999999
   },

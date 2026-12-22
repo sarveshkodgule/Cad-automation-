@@ -91,6 +91,7 @@ public sealed class LBracketMeshGenerator : IModelGenerator
             InnerBendRadiusMm: parameters.BendRadiusMm,
             OuterBendRadiusMm: parameters.BendRadiusMm + parameters.ThicknessMm,
             MeshVolumeMm3: Math.Abs(mesh.ComputeSignedVolumeMm3()),
+            Manifold: mesh.AnalyzeManifold(),
             Mass: mass);
     }
 

@@ -58,11 +58,12 @@ public sealed class DrawingGeneratorTests : IDisposable
         var titleTexts = reopened.Entities.OfType<DxfText>().Where(t => t.Layer == DrawingGenerator.LayerTitleBlock).Select(t => t.Value).ToList();
 
         Assert.Contains(visibleEntities, e => e is DxfArc); // bend arcs
-        Assert.Equal(2, visibleEntities.Count(e => e.GetType() == typeof(DxfCircle))); // N=2 holes on top view
+        Assert.Equal(4, visibleEntities.Count(e => e.GetType() == typeof(DxfCircle))); // 2N=4 holes (Side + Top views)
         Assert.NotEmpty(centerEntities);
 
         // D02, D03, D04, D05: views and dimension labels
         Assert.Contains(dimTexts, t => t.Contains("FRONT VIEW", StringComparison.Ordinal));
+        Assert.Contains(dimTexts, t => t.Contains("SIDE VIEW", StringComparison.Ordinal));
         Assert.Contains(dimTexts, t => t.Contains("TOP VIEW", StringComparison.Ordinal));
         Assert.Contains(dimTexts, t => t.Contains("L1 = 100", StringComparison.Ordinal));
         Assert.Contains(dimTexts, t => t.Contains("L2 = 80", StringComparison.Ordinal));
@@ -70,6 +71,7 @@ public sealed class DrawingGeneratorTests : IDisposable
         Assert.Contains(dimTexts, t => t.Contains("R = 3", StringComparison.Ordinal));
         Assert.Contains(dimTexts, t => t.Contains("W = 40", StringComparison.Ordinal));
         Assert.Contains(dimTexts, t => t.Contains("D = 8", StringComparison.Ordinal));
+        Assert.Contains(dimTexts, t => t.Contains("P1 = 70", StringComparison.Ordinal));
         Assert.Contains(dimTexts, t => t.Contains("P = 50", StringComparison.Ordinal));
 
         // D10, D11: title block contains parameters and calculated mass
@@ -92,7 +94,7 @@ public sealed class DrawingGeneratorTests : IDisposable
         Assert.True(r2.SheetHeightMm > r1.SheetHeightMm);
 
         var reopened2 = DxfFile.Load(r2.DxfPath);
-        Assert.Equal(4, reopened2.Entities.Count(c => c.GetType() == typeof(DxfCircle) && c.Layer == DrawingGenerator.LayerVisibleEdges));
+        Assert.Equal(8, reopened2.Entities.Count(c => c.GetType() == typeof(DxfCircle) && c.Layer == DrawingGenerator.LayerVisibleEdges));
     }
 
     [Fact]
