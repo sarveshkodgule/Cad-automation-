@@ -3,164 +3,425 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>BracketCad — Parametric L-Bracket Studio</title>
+<title>BracketCad Studio — Parametric L-Bracket CAD</title>
 <style>
-  :root { color-scheme: dark; }
+  :root {
+    color-scheme: dark;
+    --bg: #070b14;
+    --panel: rgba(15, 23, 42, 0.92);
+    --border: #1e293b;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --ok: #22c55e;
+    --bad: #ef4444;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #020617; color: #e2e8f0; }
-  header { padding: 14px 22px; background: #0f172a; border-bottom: 1px solid #1e293b; display: flex; justify-content: space-between; align-items: center; }
-  header h1 { margin: 0; font-size: 16px; }
-  header span { font-size: 12px; color: #94a3b8; }
-  main { display: grid; grid-template-columns: 360px 1fr; gap: 16px; padding: 16px; min-height: calc(100vh - 54px); }
-  .panel { background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 14px; }
-  .panel h2 { margin: 0 0 10px 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: #93c5fd; }
-  textarea, input { width: 100%; background: #020617; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 8px; font-size: 13px; }
-  textarea { min-height: 78px; resize: vertical; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
-  label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 3px; }
-  button { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 9px 14px; font-weight: 600; font-size: 13px; cursor: pointer; }
-  button:hover { background: #1d4ed8; }
-  button.sec { background: #1e293b; border: 1px solid #334155; }
-  .btn-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-  .tabs button { flex: 1; padding: 7px; font-size: 12px; }
-  .tabs button.active { background: #2563eb; }
-  .status { margin-top: 12px; padding: 10px; border-radius: 8px; font-size: 12px; }
-  .status.ok { background: #052e16; border: 1px solid #16a34a; color: #bbf7d0; }
-  .status.err { background: #450a0a; border: 1px solid #dc2626; color: #fecaca; }
-  .viewers { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  canvas, svg.dxf { width: 100%; height: 420px; background: #0b1120; border: 1px solid #334155; border-radius: 8px; display: block; }
-  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
-  .kpi { background: #0b1120; border: 1px solid #1e293b; border-radius: 8px; padding: 10px; }
-  .kpi small { color: #94a3b8; font-size: 11px; }
-  .kpi strong { display: block; font-size: 15px; margin-top: 2px; color: #f8fafc; }
-  .legend { font-size: 11px; color: #94a3b8; margin-top: 6px; }
+  html, body { height: 100%; margin: 0; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+
+  /* Top CAD toolbar */
+  header {
+    height: 46px; padding: 0 14px; background: #0b1120; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+  .brand-dot { width: 10px; height: 10px; border-radius: 3px; background: linear-gradient(135deg, #3b82f6, #22d3ee); }
+  .brand small { color: var(--muted); font-weight: 400; font-size: 11px; }
+  .toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+  .seg { display: inline-flex; background: #020617; border: 1px solid var(--border); border-radius: 6px; padding: 2px; gap: 2px; }
+  .seg button { background: transparent; color: var(--muted); border: none; padding: 4px 9px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer; }
+  .seg button.active { background: #1d4ed8; color: #fff; }
+  .tbtn { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; padding: 5px 10px; font-size: 11px; font-weight: 600; cursor: pointer; }
+  .tbtn:hover { background: #334155; }
+  .tbtn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .badge { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.03em; }
+  .badge.ok { background: rgba(34,197,94,0.16); color: #86efac; border: 1px solid rgba(34,197,94,0.45); }
+  .badge.bad { background: rgba(239,68,68,0.16); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); }
+
+  /* Workspace grid */
+  .workspace {
+    display: grid; grid-template-columns: 268px 1fr 276px;
+    height: calc(100vh - 46px); position: relative;
+  }
+
+  aside {
+    background: var(--panel); border-right: 1px solid var(--border);
+    padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+  }
+  aside.right { border-right: none; border-left: 1px solid var(--border); }
+  .sec-title { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #93c5fd; margin: 0 0 6px 0; }
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .presets button { background: #0f172a; color: #cbd5e1; border: 1px solid #334155; border-radius: 5px; padding: 5px 4px; font-size: 10.5px; cursor: pointer; font-weight: 600; }
+  .presets button:hover { border-color: #3b82f6; color: #fff; }
+  .presets button.danger:hover { border-color: #ef4444; color: #fca5a5; }
+
+  .param { margin-bottom: 9px; }
+  .param-top { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; margin-bottom: 3px; }
+  .param-top label { color: #cbd5e1; }
+  .param-top input[type=number] {
+    width: 64px; background: #020617; color: #f8fafc; border: 1px solid #334155;
+    border-radius: 4px; padding: 2px 5px; font-size: 11px; text-align: right;
+  }
+  .param input[type=range] { width: 100%; accent-color: #3b82f6; cursor: pointer; height: 4px; }
+  .param.invalid input[type=number] { border-color: #ef4444; color: #fca5a5; }
+
+  .tree { font-size: 11.5px; color: #cbd5e1; border: 1px solid var(--border); border-radius: 6px; padding: 8px; background: #020617; }
+  .tree div { padding: 2px 0; display: flex; justify-content: space-between; }
+  .tree small { color: var(--muted); }
+
+  /* Center Viewport */
+  .stage { position: relative; background: #050912; overflow: hidden; display: flex; flex-direction: column; }
+  .views { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border); min-height: 0; }
+  .views.only-3d { grid-template-columns: 1fr; }
+  .views.only-3d #pane2d { display: none; }
+  .views.only-2d { grid-template-columns: 1fr; }
+  .views.only-2d #pane3d { display: none; }
+  .pane { position: relative; background: #070d1a; overflow: hidden; }
+  .pane-label {
+    position: absolute; top: 10px; left: 12px; z-index: 4; font-size: 10.5px; font-weight: 700;
+    letter-spacing: 0.06em; color: #94a3b8; background: rgba(2,6,23,0.75); border: 1px solid #1e293b;
+    padding: 3px 8px; border-radius: 5px; pointer-events: none;
+  }
+  .cam-bar {
+    position: absolute; top: 10px; right: 12px; z-index: 4; display: flex; gap: 4px;
+  }
+  .cam-bar button {
+    background: rgba(15,23,42,0.82); color: #cbd5e1; border: 1px solid #334155; border-radius: 4px;
+    padding: 3px 7px; font-size: 10px; font-weight: 600; cursor: pointer;
+  }
+  .cam-bar button:hover { background: #1d4ed8; color: #fff; border-color: #3b82f6; }
+  .cam-bar button.active { background: #1d4ed8; color: #fff; }
+  canvas#gl { width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas#gl:active { cursor: grabbing; }
+  svg#dxfSvg { width: 100%; height: 100%; display: block; background: #070d1a; }
+
+  .blocked-overlay {
+    position: absolute; inset: 0; z-index: 5; background: rgba(20, 4, 8, 0.78);
+    display: none; align-items: center; justify-content: center; padding: 20px; text-align: center;
+  }
+  .blocked-overlay.show { display: flex; }
+  .blocked-card {
+    max-width: 360px; background: #1e0a10; border: 1px solid #ef4444; border-radius: 10px; padding: 16px;
+  }
+  .blocked-card h3 { margin: 0 0 6px 0; color: #fca5a5; font-size: 14px; }
+  .blocked-card p { margin: 0; color: #fecaca; font-size: 12px; }
+
+  /* Floating bottom AI prompt bar (AdamCAD / Zoo.dev style) */
+  .prompt-bar {
+    background: #0b1120; border-top: 1px solid var(--border); padding: 9px 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .prompt-bar input[type=text] {
+    flex: 1; background: #020617; color: #f8fafc; border: 1px solid #334155;
+    border-radius: 7px; padding: 8px 11px; font-size: 12.5px; outline: none;
+  }
+  .prompt-bar input[type=text]:focus { border-color: #3b82f6; }
+  .prompt-bar input.dw { flex: 0 0 92px; text-align: center; }
+  .prompt-bar button.gen {
+    background: linear-gradient(135deg, #2563eb, #0284c7); color: #fff; border: none;
+    border-radius: 7px; padding: 8px 16px; font-weight: 700; font-size: 12.5px; cursor: pointer;
+  }
+  .prompt-bar button.gen:hover { filter: brightness(1.1); }
+
+  /* Right inspector */
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .kpi { background: #020617; border: 1px solid var(--border); border-radius: 6px; padding: 7px 9px; }
+  .kpi small { color: var(--muted); font-size: 10px; display: block; }
+  .kpi strong { font-size: 13px; color: #f8fafc; }
+
+  .rule-list { display: flex; flex-direction: column; gap: 5px; }
+  .rule {
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; background: #020617; font-size: 11px;
+  }
+  .rule.ok { border-color: rgba(34,197,94,0.35); }
+  .rule.bad { border-color: rgba(239,68,68,0.55); background: rgba(69,10,10,0.45); }
+  .rule-head { display: flex; justify-content: space-between; font-weight: 700; }
+  .rule-head .st-ok { color: #4ade80; }
+  .rule-head .st-bad { color: #f87171; }
+  .rule p { margin: 3px 0 0 0; color: #cbd5e1; font-size: 10.5px; }
+
+  .layers label {
+    display: flex; align-items: center; gap: 7px; font-size: 11px; color: #cbd5e1;
+    padding: 4px 6px; border-radius: 4px; cursor: pointer; background: #020617; border: 1px solid var(--border); margin-bottom: 4px;
+  }
+  .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  .notes { font-size: 10.5px; color: #fde68a; background: rgba(113,63,18,0.22); border: 1px solid rgba(234,179,8,0.35); border-radius: 6px; padding: 7px; display: none; }
 </style>
 </head>
 <body>
+
 <header>
-  <h1>BracketCad — Parametric L-Bracket Studio</h1>
-  <span>Offline 3D Orbit Viewer &bull; 3-View DXF &bull; Deterministic DFM Safety Gate</span>
+  <div class="brand">
+    <span class="brand-dot"></span>
+    BracketCad Studio <small>Parametric L-Bracket &bull; .NET 10 + NLP</small>
+  </div>
+  <div class="toolbar">
+    <div class="seg" role="group" aria-label="View mode">
+      <button id="m3d" onclick="setView('only-3d')">3D</button>
+      <button id="mSplit" class="active" onclick="setView('split')">Split</button>
+      <button id="m2d" onclick="setView('only-2d')">2D DXF</button>
+    </div>
+    <span id="statusBadge" class="badge ok">READY</span>
+    <button class="tbtn" id="dlStl" onclick="dl('bracket.stl', lastResult?.stlText)" disabled>.STL</button>
+    <button class="tbtn" id="dlObj" onclick="dl('bracket.obj', lastResult?.objText)" disabled>.OBJ</button>
+    <button class="tbtn" id="dlDxf" onclick="dl('bracket.dxf', lastResult?.dxfText)" disabled>.DXF</button>
+  </div>
 </header>
-<main>
-  <section class="panel">
-    <div class="tabs">
-      <button id="tabNl" class="active" onclick="setMode('nl')">Plain English (NLP)</button>
-      <button id="tabJson" class="sec" onclick="setMode('json')">Dimensions</button>
-    </div>
 
-    <div id="nlBox">
-      <label>Engineering Request</label>
-      <textarea id="prompt">Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.</textarea>
-      <label style="margin-top:8px;">Explicit Default Width (mm, optional)</label>
-      <input id="defaultWidth" type="number" value="60" step="1" />
-    </div>
-
-    <div id="jsonBox" style="display:none;">
-      <div class="grid">
-        <div><label>Leg 1 L1 (mm)</label><input id="l1" type="number" value="100" step="1" /></div>
-        <div><label>Leg 2 L2 (mm)</label><input id="l2" type="number" value="80" step="1" /></div>
-        <div><label>Width W (mm)</label><input id="w" type="number" value="40" step="1" /></div>
-        <div><label>Thickness T (mm)</label><input id="t" type="number" value="3" step="0.5" /></div>
-        <div><label>Bend Radius R (mm)</label><input id="r" type="number" value="3" step="0.5" /></div>
-        <div><label>Hole Dia D (mm)</label><input id="d" type="number" value="8" step="0.5" /></div>
-        <div><label>Holes / Leg N</label><input id="n" type="number" value="2" step="1" /></div>
+<div class="workspace">
+  <!-- Left: Feature & Parameter Tree -->
+  <aside>
+    <div>
+      <p class="sec-title">Presets</p>
+      <div class="presets">
+        <button onclick="applyPreset(100,80,40,3,3,8,2)">Case 1</button>
+        <button onclick="applyPreset(400,250,100,8,10,16,4)">Case 2</button>
+        <button class="danger" onclick="applyPreset(60,50,20,1.5,2,12,3)">Case 3</button>
       </div>
     </div>
 
-    <div class="btn-row">
-      <button onclick="generate()">Generate CAD</button>
-      <button class="sec" onclick="loadCase3()">Test Case 3 (Invalid)</button>
-    </div>
-
-    <div class="btn-row" id="downloads" style="display:none;">
-      <button class="sec" onclick="downloadFile('bracket.stl', lastResult.stlText)">Download .STL</button>
-      <button class="sec" onclick="downloadFile('bracket.obj', lastResult.objText)">Download .OBJ</button>
-      <button class="sec" onclick="downloadFile('bracket.dxf', lastResult.dxfText)">Download .DXF</button>
-    </div>
-
-    <div id="statusBox" class="status ok" style="display:none;"></div>
-  </section>
-
-  <section class="panel">
-    <div class="kpis">
-      <div class="kpi"><small>Mild Steel Mass</small><strong id="kMass">—</strong></div>
-      <div class="kpi"><small>Bounding Box (mm)</small><strong id="kBox">—</strong></div>
-      <div class="kpi"><small>Holes (2N)</small><strong id="kHoles">—</strong></div>
-      <div class="kpi"><small>Triangles</small><strong id="kTris">—</strong></div>
-    </div>
-
-    <div class="viewers">
-      <div>
-        <h2>3D Model (Drag to Rotate)</h2>
-        <canvas id="gl" width="600" height="420"></canvas>
-        <div class="legend">Rendered directly from generated ASCII <code>bracket.stl</code> (no external CDN).</div>
+    <div>
+      <p class="sec-title">Parametric Controls (Live)</p>
+      <div class="param" id="p-l1">
+        <div class="param-top"><label>Leg 1 Length (L1)</label><input id="l1" type="number" value="100" step="5" /></div>
+        <input id="l1r" type="range" min="40" max="500" step="5" value="100" />
       </div>
-      <div>
-        <h2>2D DXF Blueprint (Front / Side / Top)</h2>
-        <svg id="dxfSvg" class="dxf" viewBox="0 0 600 420"></svg>
-        <div class="legend">
-          <span style="color:#f8fafc;">■ VISIBLE_EDGES</span> &nbsp;
-          <span style="color:#ef4444;">■ CENTERLINES</span> &nbsp;
-          <span style="color:#22d3ee;">■ DIMENSIONS</span> &nbsp;
-          <span style="color:#4ade80;">■ TITLE_BLOCK</span>
+      <div class="param" id="p-l2">
+        <div class="param-top"><label>Leg 2 Length (L2)</label><input id="l2" type="number" value="80" step="5" /></div>
+        <input id="l2r" type="range" min="40" max="400" step="5" value="80" />
+      </div>
+      <div class="param" id="p-w">
+        <div class="param-top"><label>Width (W)</label><input id="w" type="number" value="40" step="2" /></div>
+        <input id="wr" type="range" min="15" max="150" step="1" value="40" />
+      </div>
+      <div class="param" id="p-t">
+        <div class="param-top"><label>Thickness (T)</label><input id="t" type="number" value="3" step="0.5" /></div>
+        <input id="tr" type="range" min="1" max="16" step="0.5" value="3" />
+      </div>
+      <div class="param" id="p-r">
+        <div class="param-top"><label>Bend Radius (R)</label><input id="r" type="number" value="3" step="0.5" /></div>
+        <input id="rr" type="range" min="1" max="25" step="0.5" value="3" />
+      </div>
+      <div class="param" id="p-d">
+        <div class="param-top"><label>Hole Diameter (D)</label><input id="d" type="number" value="8" step="0.5" /></div>
+        <input id="dr" type="range" min="4" max="30" step="0.5" value="8" />
+      </div>
+      <div class="param" id="p-n">
+        <div class="param-top"><label>Holes per Leg (N)</label><input id="n" type="number" value="2" step="1" /></div>
+        <input id="nr" type="range" min="1" max="8" step="1" value="2" />
+      </div>
+    </div>
+
+    <div>
+      <p class="sec-title">Feature Tree</p>
+      <div class="tree">
+        <div><span>L-Profile Sketch</span><small>X–Z plane</small></div>
+        <div><span>Curved Bend Fillet</span><small id="ftBend">R3 / R6</small></div>
+        <div><span>Sheet Extrusion</span><small id="ftExt">W=40 mm</small></div>
+        <div><span>Leg 1 Through-Holes</span><small id="ftH1">2 × Ø8</small></div>
+        <div><span>Leg 2 Through-Holes</span><small id="ftH2">2 × Ø8</small></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Center: Viewport + Floating Prompt Bar -->
+  <section class="stage">
+    <div id="views" class="views">
+      <div id="pane3d" class="pane">
+        <span class="pane-label">3D VIEWPORT &bull; DRAG TO ORBIT &bull; SCROLL TO ZOOM</span>
+        <div class="cam-bar">
+          <button onclick="setCam('iso')">ISO</button>
+          <button onclick="setCam('front')">FRONT</button>
+          <button onclick="setCam('side')">SIDE</button>
+          <button onclick="setCam('top')">TOP</button>
+          <button id="wireBtn" onclick="toggleWire()">WIRE</button>
+        </div>
+        <canvas id="gl"></canvas>
+        <div id="blockedOverlay" class="blocked-overlay">
+          <div class="blocked-card">
+            <h3>DFM Safety Gate Blocked Generation</h3>
+            <p>Fix the highlighted rules in the Engineering Inspector to emit 3D STL/OBJ and 2D DXF files. Zero invalid artifacts were generated.</p>
+          </div>
         </div>
       </div>
+      <div id="pane2d" class="pane">
+        <span class="pane-label">2D DXF &bull; FRONT / SIDE / TOP (mm)</span>
+        <svg id="dxfSvg" viewBox="0 0 600 420"></svg>
+      </div>
+    </div>
+
+    <div class="prompt-bar">
+      <input id="prompt" type="text" placeholder="Type plain English, e.g. Design an L-bracket 200mm by 120mm, 5mm thick, radius 4mm, 3 holes of 10mm on each leg"
+        value="Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg." />
+      <input id="defaultWidth" class="dw" type="number" value="60" step="1" title="Explicit default width (mm) if omitted from prompt" />
+      <button class="gen" onclick="generateFromPrompt()">Generate</button>
     </div>
   </section>
-</main>
+
+  <!-- Right: Engineering Inspector -->
+  <aside class="right">
+    <div>
+      <p class="sec-title">Engineering Metrics</p>
+      <div class="kpi-grid">
+        <div class="kpi"><small>Steel Mass</small><strong id="kMass">—</strong></div>
+        <div class="kpi"><small>Net Volume</small><strong id="kVol">—</strong></div>
+        <div class="kpi"><small>Total Holes</small><strong id="kHoles">—</strong></div>
+        <div class="kpi"><small>Triangles</small><strong id="kTris">—</strong></div>
+      </div>
+    </div>
+
+    <div id="notesBox" class="notes"></div>
+
+    <div>
+      <p class="sec-title">DFM Safety Checklist</p>
+      <div class="rule-list" id="ruleList"></div>
+    </div>
+
+    <div>
+      <p class="sec-title">DXF Layers</p>
+      <div class="layers">
+        <label><input type="checkbox" checked onchange="toggleLayer('VISIBLE_EDGES', this.checked)" /><span class="swatch" style="background:#f8fafc;"></span>VISIBLE_EDGES</label>
+        <label><input type="checkbox" checked onchange="toggleLayer('CENTERLINES', this.checked)" /><span class="swatch" style="background:#ef4444;"></span>CENTERLINES</label>
+        <label><input type="checkbox" checked onchange="toggleLayer('DIMENSIONS', this.checked)" /><span class="swatch" style="background:#22d3ee;"></span>DIMENSIONS</label>
+        <label><input type="checkbox" checked onchange="toggleLayer('TITLE_BLOCK', this.checked)" /><span class="swatch" style="background:#4ade80;"></span>TITLE_BLOCK</label>
+      </div>
+    </div>
+  </aside>
+</div>
 
 <script>
-let mode = 'nl', lastResult = null, tris = [], yaw = -0.65, pitch = 0.45, dragging = false, lx = 0, ly = 0;
+let lastResult = null, tris = [], yaw = -0.68, pitch = 0.42, zoom = 1.0, wire = false;
+let dragging = false, lx = 0, ly = 0, timer = null;
+const layerVis = { VISIBLE_EDGES: true, CENTERLINES: true, DIMENSIONS: true, TITLE_BLOCK: true };
+const rulesMeta = [
+  ['DFM-01', 'Thickness (T ≥ 2.0 mm)'],
+  ['DFM-02', 'Hole Ratio (D ≤ 0.5W)'],
+  ['DFM-03', 'Edge Clearance (≥ 1.5D)'],
+  ['DFM-04', 'Bend Clearance (≥ R+T+1.5D)'],
+  ['DFM-05', 'Hole Fit & Spacing (≥ D)'],
+];
 
-function setMode(m) {
-  mode = m;
-  document.getElementById('nlBox').style.display = m === 'nl' ? 'block' : 'none';
-  document.getElementById('jsonBox').style.display = m === 'json' ? 'block' : 'none';
-  document.getElementById('tabNl').className = m === 'nl' ? 'active' : 'sec';
-  document.getElementById('tabJson').className = m === 'json' ? 'active' : 'sec';
+const fields = ['l1','l2','w','t','r','d','n'];
+fields.forEach(f => {
+  const num = document.getElementById(f), rng = document.getElementById(f + 'r');
+  rng.oninput = () => { num.value = rng.value; scheduleGenerate(); };
+  num.oninput = () => { rng.value = num.value; scheduleGenerate(); };
+});
+document.getElementById('prompt').onkeydown = e => { if (e.key === 'Enter') generateFromPrompt(); };
+
+function scheduleGenerate() { clearTimeout(timer); timer = setTimeout(generateFromSliders, 120); }
+function setView(cls) {
+  document.getElementById('views').className = 'views ' + (cls === 'split' ? '' : cls);
+  document.getElementById('m3d').className = cls === 'only-3d' ? 'active' : '';
+  document.getElementById('mSplit').className = cls === 'split' ? 'active' : '';
+  document.getElementById('m2d').className = cls === 'only-2d' ? 'active' : '';
+  setTimeout(render3D, 30);
+}
+function setCam(preset) {
+  if (preset === 'iso') { yaw = -0.68; pitch = 0.42; zoom = 1.0; }
+  if (preset === 'front') { yaw = 0; pitch = 0; zoom = 1.0; }
+  if (preset === 'side') { yaw = Math.PI / 2; pitch = 0; zoom = 1.0; }
+  if (preset === 'top') { yaw = 0; pitch = Math.PI / 2 - 0.01; zoom = 1.0; }
+  render3D();
+}
+function toggleWire() { wire = !wire; document.getElementById('wireBtn').className = wire ? 'active' : ''; render3D(); }
+function toggleLayer(name, on) { layerVis[name] = on; if (lastResult) renderDxf(lastResult.dxfText); }
+
+function applyPreset(L1, L2, W, T, R, D, N) {
+  const vals = { l1:L1, l2:L2, w:W, t:T, r:R, d:D, n:N };
+  for (const [k, v] of Object.entries(vals)) {
+    document.getElementById(k).value = v;
+    document.getElementById(k + 'r').value = v;
+  }
+  generateFromSliders();
 }
 
-function loadCase3() {
-  setMode('json');
-  l1.value = 60; l2.value = 50; w.value = 20; t.value = 1.5; r.value = 2; d.value = 12; n.value = 3;
-  generate();
+function readParams() {
+  return {
+    leg1LengthMm: +l1.value, leg2LengthMm: +l2.value, widthMm: +w.value,
+    thicknessMm: +t.value, bendRadiusMm: +r.value, holeDiameterMm: +d.value,
+    holesPerLeg: Math.max(1, Math.round(+n.value))
+  };
 }
 
-async function generate() {
-  const payload = mode === 'nl'
-    ? { text: prompt.value, defaultWidthMm: defaultWidth.value ? Number(defaultWidth.value) : null }
-    : { parameters: { leg1LengthMm: +l1.value, leg2LengthMm: +l2.value, widthMm: +w.value, thicknessMm: +t.value, bendRadiusMm: +r.value, holeDiameterMm: +d.value, holesPerLeg: +n.value } };
+function syncSlidersFromParams(p) {
+  const map = { l1:p.leg1LengthMm, l2:p.leg2LengthMm, w:p.widthMm, t:p.thicknessMm, r:p.bendRadiusMm, d:p.holeDiameterMm, n:p.holesPerLeg };
+  for (const [k, v] of Object.entries(map)) {
+    document.getElementById(k).value = v;
+    document.getElementById(k + 'r').value = v;
+  }
+}
 
+async function generateFromSliders() {
+  await callApi({ parameters: readParams() });
+}
+
+async function generateFromPrompt() {
+  const dw = defaultWidth.value.trim();
+  await callApi({ text: prompt.value, defaultWidthMm: dw ? Number(dw) : null });
+}
+
+async function callApi(payload) {
   const res = await fetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   const data = await res.json();
-  const box = document.getElementById('statusBox');
-  box.style.display = 'block';
+  const badge = document.getElementById('statusBadge');
+  const notes = document.getElementById('notesBox');
+  const noteLines = [...(data.assumptions || []), ...(data.warnings || [])];
+  notes.style.display = noteLines.length ? 'block' : 'none';
+  notes.innerHTML = noteLines.map(x => `<div>• ${x}</div>`).join('');
+
+  fields.forEach(f => document.getElementById('p-' + f).classList.remove('invalid'));
+  if (data.parameters) syncSlidersFromParams(data.parameters);
 
   if (!res.ok) {
     lastResult = null;
-    document.getElementById('downloads').style.display = 'none';
-    box.className = 'status err';
-    const items = (data.violations || []).map(v => `<li><strong>[${v.ruleId}]</strong> ${v.message}<br><small>Fix: ${v.guidance}</small></li>`).join('')
-      || (data.errors || []).map(e => `<li>${e}</li>`).join('');
-    box.innerHTML = `<strong>BLOCKED — Zero CAD files generated</strong><ul style="margin:6px 0 0 16px;padding:0;">${items}</ul>`;
+    badge.className = 'badge bad';
+    badge.textContent = data.status === 'invalid' ? `BLOCKED (${data.violationCount})` : 'ERROR';
+    document.getElementById('blockedOverlay').classList.add('show');
+    ['dlStl','dlObj','dlDxf'].forEach(id => document.getElementById(id).disabled = true);
+    renderRules(data.violations || [], data.errors || []);
     return;
   }
 
   lastResult = data;
-  document.getElementById('downloads').style.display = 'flex';
-  box.className = 'status ok';
-  const notes = [...(data.assumptions || []), ...(data.warnings || [])].map(x => `<li>${x}</li>`).join('');
-  box.innerHTML = `<strong>VALID — 3D STL/OBJ &amp; 3-View DXF Generated</strong>${notes ? `<ul style="margin:6px 0 0 16px;padding:0;">${notes}</ul>` : ''}`;
+  badge.className = 'badge ok';
+  badge.textContent = 'VALID';
+  document.getElementById('blockedOverlay').classList.remove('show');
+  ['dlStl','dlObj','dlDxf'].forEach(id => document.getElementById(id).disabled = false);
 
-  kMass.textContent = `${data.mass.massGrams.toFixed(2)} g`;
-  kBox.textContent = `${data.boundingBox.sizeX}×${data.boundingBox.sizeY}×${data.boundingBox.sizeZ}`;
-  kHoles.textContent = data.holeLayout.allHoles.length;
-  kTris.textContent = data.manifold.triangleCount;
+  const p = data.parameters;
+  kMass.textContent = `${data.mass.massGrams.toFixed(1)} g`;
+  kVol.textContent = `${data.mass.netVolumeCm3.toFixed(1)} cm³`;
+  kHoles.textContent = `${data.holeLayout.allHoles.length} (2×${p.holesPerLeg})`;
+  kTris.textContent = data.manifold.triangleCount.toLocaleString();
+  ftBend.textContent = `R${p.bendRadiusMm} / R${p.bendRadiusMm + p.thicknessMm}`;
+  ftExt.textContent = `W=${p.widthMm} mm`;
+  ftH1.textContent = `${p.holesPerLeg} × Ø${p.holeDiameterMm}`;
+  ftH2.textContent = `${p.holesPerLeg} × Ø${p.holeDiameterMm}`;
 
+  renderRules([], []);
   tris = parseStl(data.stlText);
   render3D();
   renderDxf(data.dxfText);
+}
+
+function renderRules(violations, errors) {
+  const host = document.getElementById('ruleList');
+  if (errors.length && !violations.length) {
+    host.innerHTML = errors.map(e => `<div class="rule bad"><div class="rule-head"><span>INPUT</span><span class="st-bad">FAIL</span></div><p>${e}</p></div>`).join('');
+    return;
+  }
+  const byId = {};
+  for (const v of violations) {
+    (byId[v.ruleId] ||= []).push(v);
+    const k = { thicknessMm:'t', holeDiameterMm:'d', widthMm:'w', leg1LengthMm:'l1', leg2LengthMm:'l2', bendRadiusMm:'r', holesPerLeg:'n' }[v.parameter];
+    if (k) document.getElementById('p-' + k).classList.add('invalid');
+  }
+  host.innerHTML = rulesMeta.map(([id, title]) => {
+    const list = byId[id] || [];
+    if (!list.length) return `<div class="rule ok"><div class="rule-head"><span>${id} · ${title}</span><span class="st-ok">PASS</span></div></div>`;
+    return `<div class="rule bad"><div class="rule-head"><span>${id} · ${title}</span><span class="st-bad">FAIL</span></div>${list.map(v => `<p>${v.message}<br><em>Fix: ${v.guidance}</em></p>`).join('')}</div>`;
+  }).join('');
 }
 
 function parseStl(txt) {
@@ -168,8 +429,7 @@ function parseStl(txt) {
   for (const raw of txt.split(/\r?\n/)) {
     const s = raw.trim();
     if (s.startsWith('vertex ')) {
-      const p = s.split(/\s+/).slice(1).map(Number);
-      verts.push(p);
+      verts.push(s.split(/\s+/).slice(1).map(Number));
       if (verts.length === 3) { out.push([...verts]); verts.length = 0; }
     }
   }
@@ -177,34 +437,68 @@ function parseStl(txt) {
 }
 
 function render3D() {
-  const canvas = document.getElementById('gl'), ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#0b1120'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const canvas = document.getElementById('gl');
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const W = rect.width, H = rect.height;
+  ctx.fillStyle = '#070d1a'; ctx.fillRect(0, 0, W, H);
   if (!tris.length || !lastResult) return;
 
   const bb = lastResult.boundingBox;
   const cx = (bb.min.x + bb.max.x) / 2, cy = (bb.min.y + bb.max.y) / 2, cz = (bb.min.z + bb.max.z) / 2;
-  const scale = Math.min(canvas.width, canvas.height) * 0.62 / Math.max(bb.sizeX, bb.sizeY, bb.sizeZ);
+  const maxDim = Math.max(bb.sizeX, bb.sizeY, bb.sizeZ);
+  const scale = (Math.min(W, H) * 0.62 * zoom) / maxDim;
   const cosy = Math.cos(yaw), siny = Math.sin(yaw), cosp = Math.cos(pitch), sinp = Math.sin(pitch);
 
   const proj = p => {
     const x = p[0] - cx, y = p[1] - cy, z = p[2] - cz;
     const xr = x * cosy - y * siny, yr = x * siny + y * cosy;
     const zp = z * cosp - yr * sinp, yp = z * sinp + yr * cosp;
-    return [canvas.width / 2 + xr * scale, canvas.height / 2 - zp * scale, yp];
+    return [W / 2 + xr * scale, H / 2 - zp * scale, yp];
   };
 
+  // Floor grid (CAD feel)
+  ctx.strokeStyle = 'rgba(51,65,85,0.45)'; ctx.lineWidth = 1;
+  const gHalf = maxDim * 0.8, step = gHalf / 4;
+  for (let g = -gHalf; g <= gHalf + 1e-3; g += step) {
+    let a = proj([cx + g, cy - gHalf, 0]), b = proj([cx + g, cy + gHalf, 0]);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    a = proj([cx - gHalf, cy + g, 0]); b = proj([cx + gHalf, cy + g, 0]);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+
+  // Triangles painter sort + shading
   const polys = tris.map(t => {
     const a = proj(t[0]), b = proj(t[1]), c = proj(t[2]);
     const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - a[0], vy = c[1] - a[1];
-    const shade = Math.min(1, Math.max(0.25, Math.abs(ux * vy - uy * vx) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) + 1e-6)));
+    const shade = Math.min(1, Math.max(0.28, Math.abs(ux * vy - uy * vx) / (Math.hypot(ux, uy) * Math.hypot(vx, vy) + 1e-6)));
     return { a, b, c, d: (a[2] + b[2] + c[2]) / 3, shade };
   }).sort((m, n) => m.d - n.d);
 
   for (const p of polys) {
-    const v = Math.floor(110 + p.shade * 120);
-    ctx.fillStyle = `rgb(${v - 10},${v},${v + 20})`;
-    ctx.beginPath(); ctx.moveTo(p.a[0], p.a[1]); ctx.lineTo(p.b[0], p.b[1]); ctx.lineTo(p.c[0], p.c[1]); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(p.a[0], p.a[1]); ctx.lineTo(p.b[0], p.b[1]); ctx.lineTo(p.c[0], p.c[1]); ctx.closePath();
+    if (!wire) {
+      const v = Math.floor(110 + p.shade * 115);
+      ctx.fillStyle = `rgb(${v - 8},${v + 2},${v + 22})`;
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = 'rgba(56,189,248,0.65)'; ctx.lineWidth = 0.7; ctx.stroke();
+    }
   }
+
+  // Origin XYZ axis gizmo
+  const axLen = maxDim * 0.25;
+  const o = proj([0, 0, 0]);
+  [['#ef4444', [axLen, 0, 0], 'X'], ['#22c55e', [0, axLen, 0], 'Y'], ['#3b82f6', [0, 0, axLen], 'Z']].forEach(([col, vec, lbl]) => {
+    const e = proj(vec);
+    ctx.strokeStyle = col; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(e[0], e[1]); ctx.stroke();
+    ctx.fillStyle = col; ctx.font = 'bold 11px Consolas,monospace'; ctx.fillText(lbl, e[0] + 4, e[1] + 4);
+  });
 }
 
 function renderDxf(txt) {
@@ -237,6 +531,7 @@ function renderDxf(txt) {
   const sw = Math.max(W * 0.0022, 0.45);
   let html = '';
   for (const e of ents) {
+    if (layerVis[e.layer] === false) continue;
     const col = colors[e.layer] || '#94a3b8';
     const dash = e.layer === 'CENTERLINES' ? `stroke-dasharray="${sw * 4},${sw * 2}"` : '';
     if (e.type === 'LINE') html += `<line x1="${tx(e.x)}" y1="${ty(e.y)}" x2="${tx(e.x2)}" y2="${ty(e.y2)}" stroke="${col}" stroke-width="${sw}" ${dash}/>`;
@@ -256,7 +551,8 @@ function renderDxf(txt) {
   svg.innerHTML = html;
 }
 
-function downloadFile(name, text) {
+function dl(name, text) {
+  if (!text) return;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
   a.download = name; a.click();
@@ -265,8 +561,11 @@ function downloadFile(name, text) {
 const gl = document.getElementById('gl');
 gl.onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
 window.onmouseup = () => dragging = false;
-window.onmousemove = e => { if (!dragging) return; yaw += (e.clientX - lx) * 0.01; pitch += (e.clientY - ly) * 0.01; lx = e.clientX; ly = e.clientY; render3D(); };
-generate();
+window.onmousemove = e => { if (!dragging) return; yaw += (e.clientX - lx) * 0.01; pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - ly) * 0.01)); lx = e.clientX; ly = e.clientY; render3D(); };
+gl.onwheel = e => { e.preventDefault(); zoom = Math.max(0.4, Math.min(3.0, zoom * (e.deltaY > 0 ? 0.92 : 1.08))); render3D(); };
+window.onresize = () => render3D();
+
+generateFromSliders();
 </script>
 </body>
 </html>
