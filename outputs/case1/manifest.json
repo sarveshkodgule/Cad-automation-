@@ -1,0 +1,156 @@
+{
+  "status": "generated",
+  "generatorVersion": "1.0.0",
+  "sourceMode": "structured_json",
+  "generatedAtUtc": "2026-12-22T08:14:29.9118515+00:00",
+  "parameters": {
+    "leg1LengthMm": 100,
+    "leg2LengthMm": 80,
+    "widthMm": 40,
+    "thicknessMm": 3,
+    "bendRadiusMm": 3,
+    "holeDiameterMm": 8,
+    "holesPerLeg": 2
+  },
+  "assumptions": [],
+  "warnings": [],
+  "holeLayout": {
+    "Leg1Holes": [
+      {
+        "Leg": "Leg1",
+        "Index": 1,
+        "DistanceFromOuterCornerMm": 18,
+        "XMm": 1.5,
+        "YMm": 20,
+        "ZMm": 18,
+        "DiameterMm": 8
+      },
+      {
+        "Leg": "Leg1",
+        "Index": 2,
+        "DistanceFromOuterCornerMm": 88,
+        "XMm": 1.5,
+        "YMm": 20,
+        "ZMm": 88,
+        "DiameterMm": 8
+      }
+    ],
+    "Leg2Holes": [
+      {
+        "Leg": "Leg2",
+        "Index": 1,
+        "DistanceFromOuterCornerMm": 18,
+        "XMm": 18,
+        "YMm": 20,
+        "ZMm": 1.5,
+        "DiameterMm": 8
+      },
+      {
+        "Leg": "Leg2",
+        "Index": 2,
+        "DistanceFromOuterCornerMm": 68,
+        "XMm": 68,
+        "YMm": 20,
+        "ZMm": 1.5,
+        "DiameterMm": 8
+      }
+    ],
+    "MinBendClearanceMm": 18,
+    "MinEdgeClearanceMm": 12,
+    "Leg1UsableSpanMm": 70,
+    "Leg2UsableSpanMm": 50,
+    "Leg1SpacingMm": 70,
+    "Leg2SpacingMm": 50,
+    "AllHoles": [
+      {
+        "Leg": "Leg1",
+        "Index": 1,
+        "DistanceFromOuterCornerMm": 18,
+        "XMm": 1.5,
+        "YMm": 20,
+        "ZMm": 18,
+        "DiameterMm": 8
+      },
+      {
+        "Leg": "Leg1",
+        "Index": 2,
+        "DistanceFromOuterCornerMm": 88,
+        "XMm": 1.5,
+        "YMm": 20,
+        "ZMm": 88,
+        "DiameterMm": 8
+      },
+      {
+        "Leg": "Leg2",
+        "Index": 1,
+        "DistanceFromOuterCornerMm": 18,
+        "XMm": 18,
+        "YMm": 20,
+        "ZMm": 1.5,
+        "DiameterMm": 8
+      },
+      {
+        "Leg": "Leg2",
+        "Index": 2,
+        "DistanceFromOuterCornerMm": 68,
+        "XMm": 68,
+        "YMm": 20,
+        "ZMm": 1.5,
+        "DiameterMm": 8
+      }
+    ]
+  },
+  "mass": {
+    "GrossCrossSectionAreaMm2": 525.2057504117311,
+    "GrossVolumeMm3": 21008.230016469242,
+    "TotalHoleVolumeMm3": 603.1857894892403,
+    "NetVolumeMm3": 20405.04422698,
+    "NetVolumeCm3": 20.40504422698,
+    "DensityGPerCm3": 7.85,
+    "MassGrams": 160.17959718179299,
+    "MassKilograms": 0.16017959718179298,
+    "Method": "Exact analytical solid volume (straight legs \u002B quarter-annulus bend - 2N cylindrical holes)"
+  },
+  "model": {
+    "stlFile": "bracket.stl",
+    "objFile": "bracket.obj",
+    "boundingBox": {
+      "Min": {
+        "X": 0,
+        "Y": 0,
+        "Z": 0
+      },
+      "Max": {
+        "X": 80,
+        "Y": 40,
+        "Z": 100
+      },
+      "SizeX": 80,
+      "SizeY": 40,
+      "SizeZ": 100
+    },
+    "triangleCount": 1164,
+    "holeCount": 4,
+    "innerBendRadiusMm": 3,
+    "outerBendRadiusMm": 6,
+    "meshVolumeMm3": 20407.94495963617
+  },
+  "drawing": {
+    "dxfFile": "bracket.dxf",
+    "layers": [
+      "VISIBLE_EDGES",
+      "CENTERLINES",
+      "DIMENSIONS",
+      "TITLE_BLOCK"
+    ],
+    "sheetWidthMm": 261.76000000000005,
+    "sheetHeightMm": 203.36000000000004,
+    "annotationOffsetMm": 8.959999999999999
+  },
+  "artifacts": [
+    "bracket.stl",
+    "bracket.obj",
+    "bracket.dxf",
+    "manifest.json"
+  ]
+}

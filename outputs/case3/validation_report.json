@@ -1,0 +1,53 @@
+{
+  "status": "invalid",
+  "sourceMode": "structured_json",
+  "generatedAtUtc": "2026-12-22T08:14:37.5697439+00:00",
+  "message": "DFM validation failed \u2014 no STL, OBJ, or DXF files were generated.",
+  "parameters": {
+    "leg1LengthMm": 60,
+    "leg2LengthMm": 50,
+    "widthMm": 20,
+    "thicknessMm": 1.5,
+    "bendRadiusMm": 2,
+    "holeDiameterMm": 12,
+    "holesPerLeg": 3
+  },
+  "assumptions": [],
+  "warnings": [],
+  "violationCount": 4,
+  "violations": [
+    {
+      "RuleId": "DFM-01",
+      "Parameter": "thicknessMm",
+      "Message": "Sheet thickness 1.5 mm is below the minimum 2 mm.",
+      "ActualValue": "1.5 mm",
+      "ExpectedCondition": "T \u003E= 2 mm",
+      "Guidance": "Increase thicknessMm to at least 2 mm."
+    },
+    {
+      "RuleId": "DFM-02",
+      "Parameter": "holeDiameterMm",
+      "Message": "Hole diameter 12 mm exceeds 50% of bracket width (10 mm).",
+      "ActualValue": "D = 12 mm (W = 20 mm)",
+      "ExpectedCondition": "D \u003C= 0.5 * W (10 mm)",
+      "Guidance": "Reduce holeDiameterMm to \u003C= 10 mm or increase widthMm to \u003E= 24 mm."
+    },
+    {
+      "RuleId": "DFM-05",
+      "Parameter": "leg1LengthMm",
+      "Message": "Leg1 has insufficient hole spacing to fit 3 holes of diameter 12 mm without overlap.",
+      "ActualValue": "spacing 10.25 mm (usable span: 20.5 mm)",
+      "ExpectedCondition": "spacing \u003E= D (12 mm) -\u003E L \u003E= 63.5 mm",
+      "Guidance": "Reduce holesPerLeg, reduce holeDiameterMm, or increase leg1LengthMm to at least 63.5 mm."
+    },
+    {
+      "RuleId": "DFM-05",
+      "Parameter": "leg2LengthMm",
+      "Message": "Leg2 has insufficient hole spacing to fit 3 holes of diameter 12 mm without overlap.",
+      "ActualValue": "spacing 5.25 mm (usable span: 10.5 mm)",
+      "ExpectedCondition": "spacing \u003E= D (12 mm) -\u003E L \u003E= 63.5 mm",
+      "Guidance": "Reduce holesPerLeg, reduce holeDiameterMm, or increase leg2LengthMm to at least 63.5 mm."
+    }
+  ],
+  "artifacts": []
+}
