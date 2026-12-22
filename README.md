@@ -1,6 +1,6 @@
 # AI-Assisted Parametric L-Bracket CAD Automation
 
-A C# / .NET 10 and Python 3.14 design automation engine that simulates an Autodesk Inventor workflow without requiring an Inventor license. It accepts either a **plain-English request** or **structured JSON**, validates **Design for Manufacturing (DFM)** rules deterministically, calculates mild-steel mass, generates a **3D model (`.stl` / `.obj`)**, and exports a **4-layer 2D manufacturing drawing (`.dxf`)**.
+A C# / .NET 8 and Python 3.11+ design automation engine that simulates an Autodesk Inventor workflow without requiring an Inventor license. It accepts either a **plain-English request** or **structured JSON**, validates **Design for Manufacturing (DFM)** rules deterministically, calculates mild-steel mass, generates a **3D model (`.stl` / `.obj`)**, and exports a **4-layer 2D manufacturing drawing (`.dxf`)**.
 
 ![Case 1 Live Rendered 2D DXF and 3D STL Outputs](docs/case1_cad_preview.png)
 
@@ -92,7 +92,7 @@ All annotation heights, leader offsets, margins, and view gaps scale from `ref =
 ## Setup & Run Commands (Windows PowerShell)
 
 ### Prerequisites
-- .NET SDK `10.0`
+- .NET SDK `8.0`
 - Python `3.11+`
 
 ### First-Time Setup
