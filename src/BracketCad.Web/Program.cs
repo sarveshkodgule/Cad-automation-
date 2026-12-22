@@ -23,7 +23,13 @@ app.UseExceptionHandler(errorApp =>
 });
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+    }
+});
 
 app.MapPost("/api/generate", async (GenerateRequest request, CancellationToken ct) =>
 {
