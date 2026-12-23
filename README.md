@@ -21,91 +21,15 @@ A C# / .NET 8 and Python 3.11+ design automation engine that simulates an Autode
 
 ---
 
-## Pipeline Architecture
+## Required Test Cases & Generated Outputs
 
-```text
-Natural language ─► Python IntentParser ─► strict JSON ─┐
-                                                        ├─► C# BracketParameterJsonLoader
-Structured JSON (bypasses NLP) ─────────────────────────┘
-        │
-        ▼
-C# DesignValidator (DFM-00..06, fail-closed, collects all violations)
-        ├── FAIL ─► DesignRuleException + validation_report.json (ZERO CAD files)
-        └── PASS ─► HoleLayoutCalculator (2N holes)
-                      ├──► MassCalculator (7.85 g/cm³ mild steel)
-                      ├──► LBracketMeshGenerator ─► bracket.stl + bracket.obj
-                      └──► DrawingGenerator (IxMilia.Dxf) ─► bracket.dxf (4 layers) + manifest.json
-```
+| Case | L1 | L2 | W | T | R | D | N | Result | Mild Steel Mass |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| **Case 1: Compact** | 100 | 80 | 40 | 3 | 3 | 8 | 2 | **VALID** (`outputs/case1/`) | `160.18 g` |
+| **Case 2: Heavy-Duty** | 400 | 250 | 100 | 8 | 10 | 16 | 4 | **VALID** (`outputs/case2/`) | `3,893.01 g` |
+| **Case 3: Invalid DFM** | 60 | 50 | 20 | 1.5 | 2 | 12 | 3 | **BLOCKED** (`outputs/case3/validation_report.json` only — 0 CAD files) | — |
 
-**Why this separation matters:** Probabilistic NLP interpretation never touches geometry directly and can never bypass deterministic engineering safety rules. Parser output is always re-validated in C#.
-
----
-
-## Repository Structure
-
-```text
-├── BracketCad.sln
-├── src/
-│   ├── BracketCad.Core/
-│   │   ├── Models/          # BracketParameters, BracketPolicyOptions, DfmRules, Material
-│   │   ├── Serialization/   # Strict BracketParameterJsonLoader
-│   │   ├── Intent/          # IIntentParser, PythonIntentParserClient (ArgumentList + timeout)
-│   │   ├── Validation/      # DesignValidator, DesignRuleException, DesignViolation
-│   │   ├── Geometry/        # HoleLayoutCalculator, MassCalculator, TriangleMesh, LBracketMeshGenerator
-│   │   └── Drawing/         # DrawingGenerator (IxMilia.Dxf, 4 required layers)
-│   ├── BracketCad.Cli/      # parse, validate, generate-model, generate-drawing, generate-all
-│   ├── BracketCad.Web/      # Web API and single-page UI
-│   └── BracketCad.Intent/   # intent_parser.py, schema.json, requirements.txt
-├── tests/
-│   ├── BracketCad.Core.Tests/   # xUnit (schema, NLP bridge, DFM, 3D, DXF, E2E)
-│   └── intent_parser_tests/     # pytest (P01–P12 + CLI exit codes)
-├── testdata/                # case1_compact.json, case2_heavy_duty.json, case3_invalid.json
-├── outputs/                 # Generated submission deliverables (case1, case2, case3)
-└── docs/                    # GeometryAssumptions.md, TEST_MATRIX.md, Project_Plan_and_Overview.pdf
-```
-
----
-
-## Geometric Math & Engineering Rules
-
-### 1. Coordinate System
-Right-handed Cartesian coordinates in **millimetres (mm)**:
-- `X` — horizontal leg (`L2`) from outer bend corner `(0, 0)` to `+L2`
-- `Z` — vertical leg (`L1`) from outer bend corner `(0, 0)` to `+L1`
-- `Y` — extrusion width (`W`) from `0` to `+W`
-
-### 2. Bend Geometry
-- Constant sheet thickness `T`.
-- Inner bend radius `R`, outer bend radius `R_out = R + T`, both centered at `(R + T, R + T)`.
-- Bend zone is a true **quarter-annulus** (not two intersecting boxes), extruded along `Y ∈ [0, W]`.
-
-### 3. DFM Rules & Hole Spacing
-1. **Minimum thickness (`DFM-01`):** `T >= 2.0 mm`
-2. **Hole-to-width ratio (`DFM-02`):** `D <= 0.5 * W`
-3. **Edge clearance (`DFM-03`):** last hole center distance from far edge `>= 1.5 * D`
-4. **Bend clearance (`DFM-04`):** first hole center distance from outer bend corner `>= R + T + 1.5 * D`
-5. **Hole fit & spacing (`DFM-05`):**
-   - Usable span: `S = (L - 1.5 * D) - (R + T + 1.5 * D)`
-   - For `N = 1`: valid if `S >= 0`, centered at `R + T + 1.5 * D + S / 2`.
-   - For `N >= 2`: pitch `P = S / (N - 1)`, valid if `P >= D`; holes placed at `d_i = R + T + 1.5 * D + i * P` on width centerline `Y = W / 2`.
-
-   - If a leg is too short for even one hole, `DFM-03` and `DFM-04` are both reported with their own measured distances.
-
-### 4. Exact Analytical Volume & Mild-Steel Mass
-- Bend cross-section area: `A_bend = (π / 4) * ((R + T)² - R²)`
-- Straight leg areas: `A_leg1 = (L1 - (R + T)) * T`, `A_leg2 = (L2 - (R + T)) * T`
-- Gross volume: `V_gross = (A_bend + A_leg1 + A_leg2) * W`
-- Subtract `2N` cylindrical through-holes: `V_holes = 2N * π * (D / 2)² * T`
-- Net volume: `V_net = V_gross - V_holes` (in `mm³`, divide by `1000` for `cm³`)
-- Mass (mild steel `ρ = 7.85 g/cm³`, configurable): `m = (V_net / 1000) * 7.85` grams
-
-The 3D mesh is checked against this formula: its volume is within 1%, and it is watertight (every edge is shared by exactly two triangles).
-
-### 5. Dynamic 2D DXF Scaling
-All annotation heights, leader offsets, margins, and view gaps scale from `ref = max(L1, L2, W)`:
-- `textHeight = clamp(0.032 * ref, 3.0, 14.0)`
-- `dimOffset = 2.8 * textHeight`
-- Exact 4 layers: `VISIBLE_EDGES`, `CENTERLINES`, `DIMENSIONS`, `TITLE_BLOCK`.
+See [docs/GeometryAssumptions.md](docs/GeometryAssumptions.md), [docs/TEST_MATRIX.md](docs/TEST_MATRIX.md), and [docs/Project_Plan_and_Overview.pdf](docs/Project_Plan_and_Overview.pdf) for full documentation.
 
 ---
 
@@ -167,12 +91,88 @@ Limits weaker than the assignment's are rejected. Bend-radius values are typical
 
 ---
 
-## Required Test Cases & Generated Outputs
+## Geometric Math & Engineering Rules
 
-| Case | L1 | L2 | W | T | R | D | N | Result | Mild Steel Mass |
-|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
-| **Case 1: Compact** | 100 | 80 | 40 | 3 | 3 | 8 | 2 | **VALID** (`outputs/case1/`) | `160.18 g` |
-| **Case 2: Heavy-Duty** | 400 | 250 | 100 | 8 | 10 | 16 | 4 | **VALID** (`outputs/case2/`) | `3,893.01 g` |
-| **Case 3: Invalid DFM** | 60 | 50 | 20 | 1.5 | 2 | 12 | 3 | **BLOCKED** (`outputs/case3/validation_report.json` only — 0 CAD files) | — |
+### 1. Coordinate System
+Right-handed Cartesian coordinates in **millimetres (mm)**:
+- `X` — horizontal leg (`L2`) from outer bend corner `(0, 0)` to `+L2`
+- `Z` — vertical leg (`L1`) from outer bend corner `(0, 0)` to `+L1`
+- `Y` — extrusion width (`W`) from `0` to `+W`
 
-See [docs/GeometryAssumptions.md](docs/GeometryAssumptions.md), [docs/TEST_MATRIX.md](docs/TEST_MATRIX.md), and [docs/Project_Plan_and_Overview.pdf](docs/Project_Plan_and_Overview.pdf) for full documentation.
+### 2. Bend Geometry
+- Constant sheet thickness `T`.
+- Inner bend radius `R`, outer bend radius `R_out = R + T`, both centered at `(R + T, R + T)`.
+- Bend zone is a true **quarter-annulus** (not two intersecting boxes), extruded along `Y ∈ [0, W]`.
+
+### 3. DFM Rules & Hole Spacing
+1. **Minimum thickness (`DFM-01`):** `T >= 2.0 mm`
+2. **Hole-to-width ratio (`DFM-02`):** `D <= 0.5 * W`
+3. **Edge clearance (`DFM-03`):** last hole center distance from far edge `>= 1.5 * D`
+4. **Bend clearance (`DFM-04`):** first hole center distance from outer bend corner `>= R + T + 1.5 * D`
+5. **Hole fit & spacing (`DFM-05`):**
+   - Usable span: `S = (L - 1.5 * D) - (R + T + 1.5 * D)`
+   - For `N = 1`: valid if `S >= 0`, centered at `R + T + 1.5 * D + S / 2`.
+   - For `N >= 2`: pitch `P = S / (N - 1)`, valid if `P >= D`; holes placed at `d_i = R + T + 1.5 * D + i * P` on width centerline `Y = W / 2`.
+
+   - If a leg is too short for even one hole, `DFM-03` and `DFM-04` are both reported with their own measured distances.
+
+### 4. Exact Analytical Volume & Mild-Steel Mass
+- Bend cross-section area: `A_bend = (π / 4) * ((R + T)² - R²)`
+- Straight leg areas: `A_leg1 = (L1 - (R + T)) * T`, `A_leg2 = (L2 - (R + T)) * T`
+- Gross volume: `V_gross = (A_bend + A_leg1 + A_leg2) * W`
+- Subtract `2N` cylindrical through-holes: `V_holes = 2N * π * (D / 2)² * T`
+- Net volume: `V_net = V_gross - V_holes` (in `mm³`, divide by `1000` for `cm³`)
+- Mass (mild steel `ρ = 7.85 g/cm³`, configurable): `m = (V_net / 1000) * 7.85` grams
+
+The 3D mesh is checked against this formula: its volume is within 1%, and it is watertight (every edge is shared by exactly two triangles).
+
+### 5. Dynamic 2D DXF Scaling
+All annotation heights, leader offsets, margins, and view gaps scale from `ref = max(L1, L2, W)`:
+- `textHeight = clamp(0.032 * ref, 3.0, 14.0)`
+- `dimOffset = 2.8 * textHeight`
+- Exact 4 layers: `VISIBLE_EDGES`, `CENTERLINES`, `DIMENSIONS`, `TITLE_BLOCK`.
+
+---
+
+## Pipeline Architecture
+
+```text
+Natural language ─► Python IntentParser ─► strict JSON ─┐
+                                                        ├─► C# BracketParameterJsonLoader
+Structured JSON (bypasses NLP) ─────────────────────────┘
+        │
+        ▼
+C# DesignValidator (DFM-00..06, fail-closed, collects all violations)
+        ├── FAIL ─► DesignRuleException + validation_report.json (ZERO CAD files)
+        └── PASS ─► HoleLayoutCalculator (2N holes)
+                      ├──► MassCalculator (7.85 g/cm³ mild steel)
+                      ├──► LBracketMeshGenerator ─► bracket.stl + bracket.obj
+                      └──► DrawingGenerator (IxMilia.Dxf) ─► bracket.dxf (4 layers) + manifest.json
+```
+
+**Why this separation matters:** Probabilistic NLP interpretation never touches geometry directly and can never bypass deterministic engineering safety rules. Parser output is always re-validated in C#.
+
+---
+
+## Repository Structure
+
+```text
+├── BracketCad.sln
+├── src/
+│   ├── BracketCad.Core/
+│   │   ├── Models/          # BracketParameters, BracketPolicyOptions, DfmRules, Material
+│   │   ├── Serialization/   # Strict BracketParameterJsonLoader
+│   │   ├── Intent/          # IIntentParser, PythonIntentParserClient (ArgumentList + timeout)
+│   │   ├── Validation/      # DesignValidator, DesignRuleException, DesignViolation
+│   │   ├── Geometry/        # HoleLayoutCalculator, MassCalculator, TriangleMesh, LBracketMeshGenerator
+│   │   └── Drawing/         # DrawingGenerator (IxMilia.Dxf, 4 required layers)
+│   ├── BracketCad.Cli/      # parse, validate, generate-model, generate-drawing, generate-all
+│   ├── BracketCad.Web/      # Web API and single-page UI
+│   └── BracketCad.Intent/   # intent_parser.py, schema.json, requirements.txt
+├── tests/
+│   ├── BracketCad.Core.Tests/   # xUnit (schema, NLP bridge, DFM, 3D, DXF, E2E)
+│   └── intent_parser_tests/     # pytest (P01–P12 + CLI exit codes)
+├── testdata/                # case1_compact.json, case2_heavy_duty.json, case3_invalid.json
+├── outputs/                 # Generated submission deliverables (case1, case2, case3)
+└── docs/                    # GeometryAssumptions.md, TEST_MATRIX.md, Project_Plan_and_Overview.pdf
+```
