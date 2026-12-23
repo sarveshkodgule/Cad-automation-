@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Assignment alignment
+- Omitted `bendRadiusMm` now defaults to `T` and omitted `widthMm` to 60 mm, both disclosed in `assumptions`. Added `--strict` to reject omitted values.
+- A leg too short for one hole now reports both `DFM-03` and `DFM-04`; previously only `DFM-03` was reported.
+- Rebuilt the 3D mesh as one watertight outer skin without internal walls, and added the `manifold` check to `manifest.json`.
+- Drawing now dimensions the first hole from the bend corner on both legs (`C1`, `C`), and the title block names the selected material.
+- Web UI: blocked designs clear old metrics and can be repaired from chat, unrecognised chat text no longer hides a valid model, invalid numbers show as `DFM-00`, and the 3D view uses correct shading and right-handed axes.
+
 ### Enhancements — LLM Adapter, Manifold Check, 3-View DXF, Web UI & CI
 - Added optional `OpenAiCompatibleIntentParser` (`src/BracketCad.Intent/llm_adapter.py`) + `.env.example` with schema validation, timeout, retries, secret redaction, and automatic deterministic fallback (4 offline unit tests in `test_llm_adapter.py`).
 - Added `ManifoldReport` / `AnalyzeManifold()` directed-edge check in `TriangleMesh` and exposed it in `ModelGenerationResult`.

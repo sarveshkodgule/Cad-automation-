@@ -73,10 +73,26 @@ public sealed class DrawingGeneratorTests : IDisposable
         Assert.Contains(dimTexts, t => t.Contains("D = 8", StringComparison.Ordinal));
         Assert.Contains(dimTexts, t => t.Contains("P1 = 70", StringComparison.Ordinal));
         Assert.Contains(dimTexts, t => t.Contains("P = 50", StringComparison.Ordinal));
+        Assert.Contains("C1 = 18 mm", dimTexts); // first hole from the bend corner, Leg 1
+        Assert.Contains("C = 18 mm", dimTexts);  // first hole from the bend corner, Leg 2
 
         // D10, D11: title block contains parameters and calculated mass
         Assert.Contains(titleTexts, t => t.Contains("L1=100", StringComparison.Ordinal));
         Assert.Contains(titleTexts, t => t.Contains("MASS:", StringComparison.Ordinal) && t.Contains("160.18 g", StringComparison.Ordinal));
+        Assert.Contains(titleTexts, t => t.StartsWith("MILD STEEL (7.85 g/cm3)", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(8.00, "STAINLESS STEEL 304 (8 g/cm3)")]
+    [InlineData(2.70, "ALUMINUM 6061 (2.7 g/cm3)")]
+    [InlineData(5.00, "CUSTOM MATERIAL (5 g/cm3)")]
+    public void TitleBlock_NamesTheMaterialUsedForTheMass(double density, string expected)
+    {
+        var p = BracketParameterJsonLoader.LoadFromFile(FindTestDataPath("case1_compact.json")).Parameters;
+        var result = new DrawingGenerator().Generate(p, DesignValidator.ValidateOrThrow(p), MassCalculator.Calculate(p, density), _tempDir);
+
+        var titleTexts = DxfFile.Load(result.DxfPath).Entities.OfType<DxfText>().Where(t => t.Layer == DrawingGenerator.LayerTitleBlock);
+        Assert.Contains(titleTexts, t => t.Value.StartsWith(expected, StringComparison.Ordinal));
     }
 
     [Fact]

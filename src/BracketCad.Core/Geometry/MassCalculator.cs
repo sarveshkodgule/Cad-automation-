@@ -14,7 +14,17 @@ public sealed record MassReport(
     double DensityGPerCm3,
     double MassGrams,
     double MassKilograms,
-    string Method);
+    string Method)
+{
+    /// <summary>Material label for the title block, identified from the density used.</summary>
+    public string MaterialName => DensityGPerCm3 switch
+    {
+        MassCalculator.DefaultSteelDensityGPerCm3 => "MILD STEEL",
+        8.00 => "STAINLESS STEEL 304",
+        2.70 => "ALUMINUM 6061",
+        _ => "CUSTOM MATERIAL"
+    };
+}
 
 /// <summary>
 /// Computes analytical solid volume and mild-steel mass (configurable density, default 7.85 g/cm^3).

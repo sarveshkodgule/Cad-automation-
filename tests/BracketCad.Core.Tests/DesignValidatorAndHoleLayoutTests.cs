@@ -193,6 +193,29 @@ public sealed class DesignValidatorAndHoleLayoutTests
     }
 
     [Fact]
+    public void C09_And_C11_LegTooShortForOneHole_ReportsBothEdgeAndBendClearance()
+    {
+        // Needs R + T + 3*D = 30 mm; Leg2 is 29 mm, so 11 mm to the edge or 17 mm to the bend corner.
+        var p = new BracketParameters
+        {
+            Leg1LengthMm = 100,
+            Leg2LengthMm = 29,
+            WidthMm = 40,
+            ThicknessMm = 3,
+            BendRadiusMm = 3,
+            HoleDiameterMm = 8,
+            HolesPerLeg = 1
+        };
+
+        var ex = Assert.Throws<DesignRuleException>(() => DesignValidator.ValidateOrThrow(p));
+
+        Assert.Equal(["DFM-03", "DFM-04"], ex.Violations.Select(v => v.RuleId));
+        Assert.All(ex.Violations, v => Assert.Equal("leg2LengthMm", v.Parameter));
+        Assert.Equal(["11 mm", "17 mm"], ex.Violations.Select(v => v.ActualValue));
+        Assert.True(DesignValidator.Validate(p with { Leg2LengthMm = 30 }).IsValid);
+    }
+
+    [Fact]
     public void C12_SingleHole_CenteredWithinAllowedSpan()
     {
         var p = new BracketParameters

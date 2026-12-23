@@ -21,14 +21,14 @@ public sealed class PythonIntentParserClientTests
     }
 
     [Fact]
-    public async Task ParseAsync_SourceExampleWithExplicitWidth_ReturnsValidatedParametersAndAssumption()
+    public async Task ParseAsync_SourceExampleWithoutOptions_ReturnsValidatedParametersAndAssumption()
     {
         var client = PythonIntentParserClient.CreateDefault(FindRepositoryRoot());
         const string request =
             "Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, " +
             "with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.";
 
-        var result = await client.ParseAsync(request, new BracketPolicyOptions { DefaultWidthMm = 60.0 });
+        var result = await client.ParseAsync(request);
 
         Assert.True(result.IsSuccess, string.Join("; ", result.Errors));
         Assert.NotNull(result.Parameters);
@@ -43,14 +43,14 @@ public sealed class PythonIntentParserClientTests
     }
 
     [Fact]
-    public async Task ParseAsync_MissingWidthWithoutPolicy_ReturnsFailure()
+    public async Task ParseAsync_MissingWidthInStrictMode_ReturnsFailure()
     {
         var client = PythonIntentParserClient.CreateDefault(FindRepositoryRoot());
         const string request =
             "Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, " +
             "with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg.";
 
-        var result = await client.ParseAsync(request);
+        var result = await client.ParseAsync(request, BracketPolicyOptions.Strict);
 
         Assert.False(result.IsSuccess);
         Assert.Null(result.Parameters);

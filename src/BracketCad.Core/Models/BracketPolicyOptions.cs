@@ -6,17 +6,27 @@ namespace BracketCad.Core.Models;
 /// </summary>
 public sealed record BracketPolicyOptions
 {
-    /// <summary>
-    /// Allows omitted bendRadiusMm (R) to default to thicknessMm (T) when explicitly enabled.
-    /// Disabled by default in strict mode.
-    /// </summary>
-    public bool AllowDefaultBendRadiusToThickness { get; init; }
+    /// <summary>Default bracket width (W), taken from the assignment's worked example.</summary>
+    public const double AssignmentDefaultWidthMm = 60.0;
+
+    /// <summary>Strict policy: omitted widthMm or bendRadiusMm is rejected instead of defaulted.</summary>
+    public static BracketPolicyOptions Strict { get; } = new()
+    {
+        AllowDefaultBendRadiusToThickness = false,
+        DefaultWidthMm = null
+    };
 
     /// <summary>
-    /// Optional explicit default width (W) in mm used only if widthMm is omitted.
-    /// Null by default so omitted width is rejected rather than silently guessed.
+    /// Omitted bendRadiusMm (R) defaults to thicknessMm (T), per the assignment parameter table.
+    /// Set to false to reject an omitted radius.
     /// </summary>
-    public double? DefaultWidthMm { get; init; }
+    public bool AllowDefaultBendRadiusToThickness { get; init; } = true;
+
+    /// <summary>
+    /// Default width (W) in mm used only if widthMm is omitted.
+    /// Set to null to reject an omitted width.
+    /// </summary>
+    public double? DefaultWidthMm { get; init; } = AssignmentDefaultWidthMm;
 
     /// <summary>
     /// Configurable mild-steel density assumption in g/cm^3 (default 7.85 g/cm^3 per assignment brief).

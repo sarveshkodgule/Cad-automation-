@@ -195,7 +195,7 @@ class OpenAiCompatibleIntentParser(BaseIntentParser):
         if cleaned["widthMm"] is None and default_width_mm is not None:
             cleaned["widthMm"] = float(default_width_mm)
             assumptions.append(
-                f"widthMm was omitted; applied explicit policy default {default_width_mm:g} mm."
+                f"widthMm was omitted; applied policy default {default_width_mm:g} mm."
             )
 
         if (
@@ -205,7 +205,7 @@ class OpenAiCompatibleIntentParser(BaseIntentParser):
         ):
             cleaned["bendRadiusMm"] = float(cleaned["thicknessMm"])
             assumptions.append(
-                "bendRadiusMm was omitted; applied explicit policy default "
+                "bendRadiusMm was omitted; applied policy default "
                 f"bendRadiusMm = thicknessMm ({cleaned['thicknessMm']:g} mm)."
             )
 

@@ -170,7 +170,8 @@ internal static class Program
                 holeCount = model.HoleCount,
                 innerBendRadiusMm = model.InnerBendRadiusMm,
                 outerBendRadiusMm = model.OuterBendRadiusMm,
-                meshVolumeMm3 = model.MeshVolumeMm3
+                meshVolumeMm3 = model.MeshVolumeMm3,
+                manifold = model.Manifold
             },
             drawing = new
             {
@@ -402,6 +403,7 @@ internal static class Program
         outputDir = null;
         double? defaultWidthMm = null;
         bool allowDefaultBendRadius = false;
+        bool strict = false;
         error = null;
 
         for (var i = 0; i < args.Length; i++)
@@ -450,6 +452,9 @@ internal static class Program
                 case "--default-bend-radius-to-thickness":
                     allowDefaultBendRadius = true;
                     break;
+                case "--strict":
+                    strict = true;
+                    break;
                 default:
                     error = $"Unknown option '{args[i]}'.";
                     options = new BracketPolicyOptions();
@@ -457,10 +462,12 @@ internal static class Program
             }
         }
 
-        options = new BracketPolicyOptions
+        // Omitted W and R use the disclosed policy defaults; --strict rejects them unless a flag supplies one.
+        var policy = strict ? BracketPolicyOptions.Strict : new BracketPolicyOptions();
+        options = policy with
         {
-            DefaultWidthMm = defaultWidthMm,
-            AllowDefaultBendRadiusToThickness = allowDefaultBendRadius
+            DefaultWidthMm = defaultWidthMm ?? policy.DefaultWidthMm,
+            AllowDefaultBendRadiusToThickness = allowDefaultBendRadius || policy.AllowDefaultBendRadiusToThickness
         };
         return true;
     }
@@ -492,10 +499,10 @@ internal static class Program
     {
         Console.WriteLine("BracketCad CLI v1.0.0");
         Console.WriteLine("Usage:");
-        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- parse --text \"<request>\" [--default-width <mm>] [--default-bend-radius-to-thickness]");
-        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- validate --input <file.json> [--default-width <mm>] [--default-bend-radius-to-thickness]");
-        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-model --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness]");
-        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-drawing --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness]");
-        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-all (--input <file.json> | --text \"<request>\") --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- parse --text \"<request>\" [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- validate --input <file.json> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-model --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-drawing --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-all (--input <file.json> | --text \"<request>\") --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict]");
     }
 }

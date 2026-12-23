@@ -5,10 +5,10 @@ namespace BracketCad.Core.Geometry;
 /// <summary>
 /// Pure-C# parametric L-bracket 3D mesh generator (zero external CAD binaries required).
 ///
-/// Builds the bracket in three simple, readable parts:
-///   1. Bend zone: true quarter-annulus (inner radius R, outer radius R+T) extruded along Y by W.
-///   2. Leg 1 (vertical, X in [0, T], Z in [R+T, L1]): solid spacer strips + hole plates with N true cylindrical through-holes.
-///   3. Leg 2 (horizontal, Z in [0, T], X in [R+T, L2]): solid spacer strips + hole plates with N true cylindrical through-holes.
+/// Builds one closed outer skin (no internal walls) from three regions that share exact boundary vertices:
+///   1. Bend zone: quarter-annulus (inner radius R, outer radius R+T) extruded along Y by W.
+///   2. Leg 1 (vertical, X in [0, T], Z in [R+T, L1]): plain strips + hole cells with N cylindrical through-holes.
+///   3. Leg 2 (horizontal, Z in [0, T], X in [R+T, L2]): plain strips + hole cells with N cylindrical through-holes.
 ///
 /// Outputs both ASCII STL and OBJ in millimetres with outward normals.
 /// </summary>
@@ -36,7 +36,7 @@ public sealed class LBracketMeshGenerator : IModelGenerator
         var outerR = parameters.BendRadiusMm + parameters.ThicknessMm;
 
         // 1. Curved bend zone (quarter-annulus in X-Z plane centered at (R+T, R+T), extruded along Y in [0, W]).
-        AddBendZone(mesh, parameters.WidthMm, parameters.BendRadiusMm, outerR);
+        AddBendZone(mesh, parameters.WidthMm, parameters.BendRadiusMm, parameters.ThicknessMm);
 
         // 2. Vertical leg (Leg 1): extends along +Z from outerR to L1, thickness T along X in [0, T].
         AddLegWithHoles(
@@ -95,78 +95,40 @@ public sealed class LBracketMeshGenerator : IModelGenerator
             Mass: mass);
     }
 
-    private void AddBendZone(TriangleMesh mesh, double width, double innerR, double outerR)
+    private void AddBendZone(TriangleMesh mesh, double width, double innerR, double thickness)
     {
-        var cx = outerR;
-        var cz = outerR;
+        var outerR = innerR + thickness;
 
-        // Sweep from angle PI (tangent to vertical leg at x=0..T, z=outerR)
-        // to angle 3*PI/2 (tangent to horizontal leg at x=outerR, z=0..T).
-        for (var i = 0; i < _bendSegments; i++)
+        // Profile points swept from the Leg 1 tangent (angle PI) to the Leg 2 tangent (angle 3*PI/2).
+        // The end points are written exactly so they coincide with the leg vertices.
+        Vec3 Inner(int i, double y) =>
+            i == 0 ? new Vec3(thickness, y, outerR)
+            : i == _bendSegments ? new Vec3(outerR, y, thickness)
+            : OnArc(innerR, i, y);
+
+        Vec3 Outer(int i, double y) =>
+            i == 0 ? new Vec3(0, y, outerR)
+            : i == _bendSegments ? new Vec3(outerR, y, 0)
+            : OnArc(outerR, i, y);
+
+        Vec3 OnArc(double radius, int i, double y)
         {
-            var a0 = Math.PI + ((Math.PI / 2.0) * i / _bendSegments);
-            var a1 = Math.PI + ((Math.PI / 2.0) * (i + 1) / _bendSegments);
-
-            var cos0 = Math.Cos(a0);
-            var sin0 = Math.Sin(a0);
-            var cos1 = Math.Cos(a1);
-            var sin1 = Math.Sin(a1);
-
-            var in0y0 = new Vec3(cx + (innerR * cos0), 0, cz + (innerR * sin0));
-            var in1y0 = new Vec3(cx + (innerR * cos1), 0, cz + (innerR * sin1));
-            var out0y0 = new Vec3(cx + (outerR * cos0), 0, cz + (outerR * sin0));
-            var out1y0 = new Vec3(cx + (outerR * cos1), 0, cz + (outerR * sin1));
-
-            var in0yW = new Vec3(cx + (innerR * cos0), width, cz + (innerR * sin0));
-            var in1yW = new Vec3(cx + (innerR * cos1), width, cz + (innerR * sin1));
-            var out0yW = new Vec3(cx + (outerR * cos0), width, cz + (outerR * sin0));
-            var out1yW = new Vec3(cx + (outerR * cos1), width, cz + (outerR * sin1));
-
-            var midAngle = (a0 + a1) / 2.0;
-            var radialOut = new Vec3(Math.Cos(midAngle), 0, Math.Sin(midAngle));
-            var radialIn = new Vec3(-radialOut.X, 0, -radialOut.Z);
-
-            void BendQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 expectedNormal)
-            {
-                var actual = Vec3.Cross(b - a, c - a);
-                if (Vec3.Dot(actual, expectedNormal) >= 0)
-                    mesh.AddQuad(a, b, c, d);
-                else
-                    mesh.AddQuad(a, d, c, b);
-            }
-
-            // Side cap at Y = 0 (normal -Y)
-            BendQuad(out0y0, out1y0, in1y0, in0y0, new Vec3(0, -1, 0));
-            // Side cap at Y = W (normal +Y)
-            BendQuad(out0yW, in0yW, in1yW, out1yW, new Vec3(0, 1, 0));
-            // Outer curved surface (outward radial)
-            BendQuad(out0y0, out0yW, out1yW, out1y0, radialOut);
-            // Inner curved surface (toward bend center)
-            BendQuad(in0y0, in1y0, in1yW, in0yW, radialIn);
+            var angle = Math.PI + ((Math.PI / 2.0) * i / _bendSegments);
+            return new Vec3(outerR + (radius * Math.Cos(angle)), y, outerR + (radius * Math.Sin(angle)));
         }
 
-        // End cap at a = PI (x in [0, T], z = outerR, normal +Z) so the bend zone is a closed solid.
-        var capZOut0 = new Vec3(0, 0, outerR);
-        var capZIn0 = new Vec3(outerR - innerR, 0, outerR);
-        var capZInW = new Vec3(outerR - innerR, width, outerR);
-        var capZOutW = new Vec3(0, width, outerR);
-        AddOrientedQuad(mesh, capZOut0, capZOutW, capZInW, capZIn0, new Vec3(0, 0, 1));
+        for (var i = 0; i < _bendSegments; i++)
+        {
+            var midAngle = Math.PI + ((Math.PI / 2.0) * (i + 0.5) / _bendSegments);
+            var radialOut = new Vec3(Math.Cos(midAngle), 0, Math.Sin(midAngle));
 
-        // End cap at a = 3*PI/2 (x = outerR, z in [0, T], normal +X) so the bend zone is a closed solid.
-        var capXOut0 = new Vec3(outerR, 0, 0);
-        var capXIn0 = new Vec3(outerR, 0, outerR - innerR);
-        var capXInW = new Vec3(outerR, width, outerR - innerR);
-        var capXOutW = new Vec3(outerR, width, 0);
-        AddOrientedQuad(mesh, capXOut0, capXIn0, capXInW, capXOutW, new Vec3(1, 0, 0));
-    }
-
-    private static void AddOrientedQuad(TriangleMesh mesh, Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 expectedNormal)
-    {
-        var actual = Vec3.Cross(b - a, c - a);
-        if (Vec3.Dot(actual, expectedNormal) >= 0)
-            mesh.AddQuad(a, b, c, d);
-        else
-            mesh.AddQuad(a, d, c, b);
+            // Side faces at Y = 0 and Y = W
+            AddOrientedQuad(mesh, Outer(i, 0), Outer(i + 1, 0), Inner(i + 1, 0), Inner(i, 0), new Vec3(0, -1, 0));
+            AddOrientedQuad(mesh, Outer(i, width), Outer(i + 1, width), Inner(i + 1, width), Inner(i, width), new Vec3(0, 1, 0));
+            // Outer curved surface (outward) and inner curved surface (toward bend center)
+            AddOrientedQuad(mesh, Outer(i, 0), Outer(i, width), Outer(i + 1, width), Outer(i + 1, 0), radialOut);
+            AddOrientedQuad(mesh, Inner(i, 0), Inner(i, width), Inner(i + 1, width), Inner(i + 1, 0), Negate(radialOut));
+        }
     }
 
     private void AddLegWithHoles(
@@ -179,181 +141,157 @@ public sealed class LBracketMeshGenerator : IModelGenerator
         double holeDiameter,
         bool isVerticalLeg)
     {
+        const double coincident = 1e-9;
         var holeRadius = holeDiameter / 2.0;
         var sorted = holeCenters.OrderBy(c => c).ToList();
 
-        // Choose a non-overlapping cell half-length along the leg axis for each hole.
-        var cellHalf = holeRadius;
+        // Half-length of the rectangular cell around each hole, limited so neighbouring cells never overlap.
+        var cellHalf = holeRadius + 2.0;
         for (var i = 0; i < sorted.Count; i++)
         {
             var maxLeft = i == 0 ? sorted[i] - legStart : (sorted[i] - sorted[i - 1]) / 2.0;
             var maxRight = i == sorted.Count - 1 ? legEnd - sorted[i] : (sorted[i + 1] - sorted[i]) / 2.0;
-            var desired = Math.Min(holeRadius + 2.0, Math.Min(maxLeft, maxRight));
-            if (i == 0 || desired < cellHalf)
-            {
-                cellHalf = desired;
-            }
+            cellHalf = Math.Min(cellHalf, Math.Min(maxLeft, maxRight));
         }
 
-        Vec3 Map(double uAlongLeg, double vAcrossWidth, double wThroughThickness) =>
-            isVerticalLeg
-                ? new Vec3(wThroughThickness, vAcrossWidth, uAlongLeg)
-                : new Vec3(uAlongLeg, vAcrossWidth, wThroughThickness);
+        // Local leg axes: u along the leg, v across the width, w through the thickness.
+        Vec3 Map(double u, double v, double w) => isVerticalLeg ? new Vec3(w, v, u) : new Vec3(u, v, w);
 
         var cursor = legStart;
         foreach (var center in sorted)
         {
+            // Snap to the previous boundary when cells touch, so both sides use identical vertices.
             var cellStart = center - cellHalf;
-            var cellEnd = center + cellHalf;
-
-            // Solid strip before this hole cell.
-            if (cellStart > cursor + 1e-9)
+            if (cellStart > cursor + coincident)
             {
-                AddSolidBox(mesh, Map, cursor, cellStart, 0, width, 0, thickness, isVerticalLeg);
+                AddStrip(mesh, Map, cursor, cellStart, width, thickness);
+                cursor = cellStart;
             }
 
-            // Hole cell: plate spanning [cellStart, cellEnd] x [0, width] with circular through-hole of radius D/2.
-            AddPlateWithHole(mesh, Map, cellStart, cellEnd, 0, width, center, width / 2.0, holeRadius, thickness, isVerticalLeg);
+            var cellEnd = center + cellHalf;
+            if (legEnd - cellEnd <= coincident)
+            {
+                cellEnd = legEnd;
+            }
 
+            AddHoleCell(mesh, Map, cursor, cellEnd, center, width, holeRadius, thickness);
             cursor = cellEnd;
         }
 
-        // Trailing solid strip from last hole cell to far edge.
-        if (legEnd > cursor + 1e-9)
+        if (cursor < legEnd)
         {
-            AddSolidBox(mesh, Map, cursor, legEnd, 0, width, 0, thickness, isVerticalLeg);
+            AddStrip(mesh, Map, cursor, legEnd, width, thickness);
         }
+
+        // Only the free end of the leg gets a cap; the other end continues into the bend.
+        AddOrientedQuad(
+            mesh,
+            Map(legEnd, 0, 0),
+            Map(legEnd, width, 0),
+            Map(legEnd, width, thickness),
+            Map(legEnd, 0, thickness),
+            Map(1, 0, 0));
     }
 
-    private static void AddSolidBox(
+    /// <summary>Adds the two plate faces and two width sides of a plain leg section (no internal end walls).</summary>
+    private static void AddStrip(
         TriangleMesh mesh,
         Func<double, double, double, Vec3> map,
         double u0,
         double u1,
-        double v0,
-        double v1,
-        double w0,
-        double w1,
-        bool isVerticalLeg)
+        double width,
+        double thickness)
     {
-        void OrientedQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 expectedNormal)
-        {
-            var actual = Vec3.Cross(b - a, c - a);
-            if (Vec3.Dot(actual, expectedNormal) >= 0)
-                mesh.AddQuad(a, b, c, d);
-            else
-                mesh.AddQuad(a, d, c, b);
-        }
-
-        var nU = isVerticalLeg ? new Vec3(0, 0, 1) : new Vec3(1, 0, 0);
-        var nV = new Vec3(0, 1, 0);
-        var nW = isVerticalLeg ? new Vec3(1, 0, 0) : new Vec3(0, 0, 1);
-
-        // W faces (inner/outer plate faces)
-        OrientedQuad(map(u0, v0, w0), map(u0, v1, w0), map(u1, v1, w0), map(u1, v0, w0), new Vec3(-nW.X, -nW.Y, -nW.Z));
-        OrientedQuad(map(u0, v0, w1), map(u1, v0, w1), map(u1, v1, w1), map(u0, v1, w1), nW);
-        // V faces (width sides Y=0 and Y=W)
-        OrientedQuad(map(u0, v0, w0), map(u1, v0, w0), map(u1, v0, w1), map(u0, v0, w1), new Vec3(-nV.X, -nV.Y, -nV.Z));
-        OrientedQuad(map(u0, v1, w0), map(u0, v1, w1), map(u1, v1, w1), map(u1, v1, w0), nV);
-        // U faces (end caps along leg)
-        OrientedQuad(map(u0, v0, w0), map(u0, v0, w1), map(u0, v1, w1), map(u0, v1, w0), new Vec3(-nU.X, -nU.Y, -nU.Z));
-        OrientedQuad(map(u1, v0, w0), map(u1, v1, w0), map(u1, v1, w1), map(u1, v0, w1), nU);
+        AddOrientedQuad(mesh, map(u0, 0, 0), map(u1, 0, 0), map(u1, width, 0), map(u0, width, 0), map(0, 0, -1));
+        AddOrientedQuad(mesh, map(u0, 0, thickness), map(u1, 0, thickness), map(u1, width, thickness), map(u0, width, thickness), map(0, 0, 1));
+        AddWidthSides(mesh, map, u0, u1, width, thickness);
     }
 
-    private void AddPlateWithHole(
+    private static void AddWidthSides(
         TriangleMesh mesh,
         Func<double, double, double, Vec3> map,
         double u0,
         double u1,
-        double v0,
-        double v1,
-        double cu,
-        double cv,
+        double width,
+        double thickness)
+    {
+        AddOrientedQuad(mesh, map(u0, 0, 0), map(u1, 0, 0), map(u1, 0, thickness), map(u0, 0, thickness), map(0, -1, 0));
+        AddOrientedQuad(mesh, map(u0, width, 0), map(u1, width, 0), map(u1, width, thickness), map(u0, width, thickness), map(0, 1, 0));
+    }
+
+    /// <summary>
+    /// Adds a rectangular leg section with one cylindrical through-hole.
+    /// Each quarter of the hole rim is fanned to its nearest rectangle corner, so the rectangle border has
+    /// no extra vertices and joins the neighbouring sections edge to edge.
+    /// </summary>
+    private void AddHoleCell(
+        TriangleMesh mesh,
+        Func<double, double, double, Vec3> map,
+        double u0,
+        double u1,
+        double centerU,
+        double width,
         double radius,
-        double thickness,
-        bool isVerticalLeg)
+        double thickness)
     {
-        var halfU = (u1 - u0) / 2.0;
-        var halfV = (v1 - v0) / 2.0;
+        var centerV = width / 2.0;
+        var perQuarter = _holeSegments / 4;
 
-        var nU = isVerticalLeg ? new Vec3(0, 0, 1) : new Vec3(1, 0, 0);
-        var nV = new Vec3(0, 1, 0);
-        var nW = isVerticalLeg ? new Vec3(1, 0, 0) : new Vec3(0, 0, 1);
-
-        void OrientedQuad(Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 expectedNormal)
+        Vec3 Rim(int i, double w)
         {
-            var actual = Vec3.Cross(b - a, c - a);
-            if (Vec3.Dot(actual, expectedNormal) >= 0)
-                mesh.AddQuad(a, b, c, d);
-            else
-                mesh.AddQuad(a, d, c, b);
+            var angle = 2.0 * Math.PI * (i % _holeSegments) / _holeSegments;
+            return map(centerU + (radius * Math.Cos(angle)), centerV + (radius * Math.Sin(angle)), w);
         }
 
-        // Project ray (cos, sin) from (cu, cv) onto the rectangular boundary [u0,u1] x [v0,v1].
-        (double U, double V) ProjectToRect(double cos, double sin)
+        // Corner q is the rectangle corner in the quarter between q*90 and (q+1)*90 degrees.
+        Vec3 Corner(int q, double w) => (q % 4) switch
         {
-            var tx = Math.Abs(cos) > 1e-12 ? halfU / Math.Abs(cos) : double.PositiveInfinity;
-            var ty = Math.Abs(sin) > 1e-12 ? halfV / Math.Abs(sin) : double.PositiveInfinity;
-            var t = Math.Min(tx, ty);
-            return (cu + (t * cos), cv + (t * sin));
-        }
+            0 => map(u1, width, w),
+            1 => map(u0, width, w),
+            2 => map(u0, 0, w),
+            _ => map(u1, 0, w)
+        };
 
-        // Build sorted ring of angles including the 4 exact rectangle corners so zero corner volume is clipped.
-        var angles = new List<double>(_holeSegments + 4);
-        for (var i = 0; i < _holeSegments; i++)
+        foreach (var (w, normal) in new[] { (0.0, map(0, 0, -1)), (thickness, map(0, 0, 1)) })
         {
-            angles.Add((2.0 * Math.PI * i) / _holeSegments);
-        }
-
-        double[] cornerAngles =
-        [
-            Math.Atan2(halfV, halfU),
-            Math.Atan2(halfV, -halfU),
-            Math.Atan2(-halfV, -halfU) + (2.0 * Math.PI),
-            Math.Atan2(-halfV, halfU) + (2.0 * Math.PI)
-        ];
-
-        foreach (var ca in cornerAngles)
-        {
-            if (!angles.Any(a => Math.Abs(a - ca) < 1e-6))
+            for (var q = 0; q < 4; q++)
             {
-                angles.Add(ca);
+                for (var i = q * perQuarter; i < (q + 1) * perQuarter; i++)
+                {
+                    AddOrientedTriangle(mesh, Corner(q, w), Rim(i, w), Rim(i + 1, w), normal);
+                }
+
+                // Triangle between two neighbouring corners and the rim point facing that side.
+                AddOrientedTriangle(mesh, Corner(q, w), Corner(q + 1, w), Rim((q + 1) * perQuarter, w), normal);
             }
         }
-        angles.Sort();
 
-        for (var i = 0; i < angles.Count; i++)
+        // Cylindrical hole wall, facing the hole axis.
+        for (var i = 0; i < _holeSegments; i++)
         {
-            var a0 = angles[i];
-            var a1 = angles[(i + 1) % angles.Count];
-
-            var c0 = Math.Cos(a0);
-            var s0 = Math.Sin(a0);
-            var c1 = Math.Cos(a1);
-            var s1 = Math.Sin(a1);
-
-            var in0 = (U: cu + (radius * c0), V: cv + (radius * s0));
-            var in1 = (U: cu + (radius * c1), V: cv + (radius * s1));
-            var out0 = ProjectToRect(c0, s0);
-            var out1 = ProjectToRect(c1, s1);
-
-            // Bottom face (w = 0, normal -nW)
-            OrientedQuad(map(out0.U, out0.V, 0), map(out1.U, out1.V, 0), map(in1.U, in1.V, 0), map(in0.U, in0.V, 0), new Vec3(-nW.X, -nW.Y, -nW.Z));
-            // Top face (w = T, normal +nW)
-            OrientedQuad(map(out0.U, out0.V, thickness), map(in0.U, in0.V, thickness), map(in1.U, in1.V, thickness), map(out1.U, out1.V, thickness), nW);
-
-            // Cylindrical inner hole wall (normal pointing inward toward hole center)
-            var midAngle = i + 1 < angles.Count ? (a0 + a1) / 2.0 : (a0 + a1 + (2.0 * Math.PI)) / 2.0;
-            var holeCenterMid = map(cu, cv, thickness / 2.0);
-            var wallMid = map(cu + (radius * Math.Cos(midAngle)), cv + (radius * Math.Sin(midAngle)), thickness / 2.0);
-            var inward = (holeCenterMid - wallMid).Normalize();
-            OrientedQuad(map(in0.U, in0.V, 0), map(in1.U, in1.V, 0), map(in1.U, in1.V, thickness), map(in0.U, in0.V, thickness), inward);
+            var midAngle = 2.0 * Math.PI * (i + 0.5) / _holeSegments;
+            var towardAxis = map(-Math.Cos(midAngle), -Math.Sin(midAngle), 0);
+            AddOrientedQuad(mesh, Rim(i, 0), Rim(i + 1, 0), Rim(i + 1, thickness), Rim(i, thickness), towardAxis);
         }
 
-        // Side faces of the rectangular hole cell (4 outer edges)
-        OrientedQuad(map(u0, v0, 0), map(u1, v0, 0), map(u1, v0, thickness), map(u0, v0, thickness), new Vec3(-nV.X, -nV.Y, -nV.Z));
-        OrientedQuad(map(u0, v1, 0), map(u0, v1, thickness), map(u1, v1, thickness), map(u1, v1, 0), nV);
-        OrientedQuad(map(u0, v0, 0), map(u0, v0, thickness), map(u0, v1, thickness), map(u0, v1, 0), new Vec3(-nU.X, -nU.Y, -nU.Z));
-        OrientedQuad(map(u1, v0, 0), map(u1, v1, 0), map(u1, v1, thickness), map(u1, v0, thickness), nU);
+        AddWidthSides(mesh, map, u0, u1, width, thickness);
+    }
+
+    private static Vec3 Negate(Vec3 v) => new(-v.X, -v.Y, -v.Z);
+
+    private static void AddOrientedTriangle(TriangleMesh mesh, Vec3 a, Vec3 b, Vec3 c, Vec3 expectedNormal)
+    {
+        if (Vec3.Dot(Vec3.Cross(b - a, c - a), expectedNormal) >= 0)
+            mesh.AddTriangle(a, b, c);
+        else
+            mesh.AddTriangle(a, c, b);
+    }
+
+    private static void AddOrientedQuad(TriangleMesh mesh, Vec3 a, Vec3 b, Vec3 c, Vec3 d, Vec3 expectedNormal)
+    {
+        if (Vec3.Dot(Vec3.Cross(b - a, c - a), expectedNormal) >= 0)
+            mesh.AddQuad(a, b, c, d);
+        else
+            mesh.AddQuad(a, d, c, b);
     }
 }

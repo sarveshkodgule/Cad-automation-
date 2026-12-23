@@ -183,13 +183,25 @@ public static class DesignValidator
 
         if (usableSpan < -ToleranceMm)
         {
+            // The leg is too short for even one hole: meeting either clearance breaks the other, so report both.
+            var guidance = $"Increase {paramName} to at least {minSingleHoleLength:0.###} mm (R + T + 3.0 * D), or reduce R, T, or D.";
+            var edgeDistance = legLengthMm - minBendClearanceMm;
             violations.Add(new DesignViolation(
                 "DFM-03",
                 paramName,
-                $"{legLabel} length {legLengthMm:0.###} mm cannot satisfy bend clearance ({minBendClearanceMm:0.###} mm) and outer-edge clearance ({minEdgeClearanceMm:0.###} mm).",
-                $"{legLengthMm:0.###} mm (usable span: {usableSpan:0.###} mm)",
-                $"L >= R + T + 3.0 * D ({minSingleHoleLength:0.###} mm)",
-                $"Increase {paramName} to at least {minSingleHoleLength:0.###} mm, or reduce R, T, or D."));
+                $"{legLabel} length {legLengthMm:0.###} mm violates edge clearance: a hole at the minimum bend clearance ({minBendClearanceMm:0.###} mm) leaves {edgeDistance:0.###} mm to the outer edge.",
+                $"{edgeDistance:0.###} mm",
+                $">= 1.5 * D ({minEdgeClearanceMm:0.###} mm)",
+                guidance));
+
+            var bendDistance = legLengthMm - minEdgeClearanceMm;
+            violations.Add(new DesignViolation(
+                "DFM-04",
+                paramName,
+                $"{legLabel} length {legLengthMm:0.###} mm violates bend clearance: a hole at the minimum edge clearance ({minEdgeClearanceMm:0.###} mm) is {bendDistance:0.###} mm from the outer bend corner.",
+                $"{bendDistance:0.###} mm",
+                $">= R + T + 1.5 * D ({minBendClearanceMm:0.###} mm)",
+                guidance));
             return;
         }
 

@@ -2,7 +2,7 @@
 
 A C# / .NET 8 and Python 3.11+ design automation engine that simulates an Autodesk Inventor workflow without requiring an Inventor license. It accepts either a **plain-English request** or **structured JSON**, validates **Design for Manufacturing (DFM)** rules deterministically, calculates mild-steel mass, generates a **3D model (`.stl` / `.obj`)**, and exports a **4-layer 2D manufacturing drawing (`.dxf`)**.
 
-![Case 1 Live Rendered 2D DXF and 3D STL Outputs](docs/case1_cad_preview.png)
+![Case 1 in the web UI: 3D model, three-view DXF, and DFM checklist](docs/case1_cad_preview.png)
 
 ---
 
@@ -73,6 +73,8 @@ Right-handed Cartesian coordinates in **millimetres (mm)**:
    - For `N = 1`: valid if `S >= 0`, centered at `R + T + 1.5 * D + S / 2`.
    - For `N >= 2`: pitch `P = S / (N - 1)`, valid if `P >= D`; holes placed at `d_i = R + T + 1.5 * D + i * P` on width centerline `Y = W / 2`.
 
+   - If a leg is too short for even one hole, `DFM-03` and `DFM-04` are both reported with their own measured distances.
+
 ### 4. Exact Analytical Volume & Mild-Steel Mass
 - Bend cross-section area: `A_bend = (π / 4) * ((R + T)² - R²)`
 - Straight leg areas: `A_leg1 = (L1 - (R + T)) * T`, `A_leg2 = (L2 - (R + T)) * T`
@@ -80,6 +82,8 @@ Right-handed Cartesian coordinates in **millimetres (mm)**:
 - Subtract `2N` cylindrical through-holes: `V_holes = 2N * π * (D / 2)² * T`
 - Net volume: `V_net = V_gross - V_holes` (in `mm³`, divide by `1000` for `cm³`)
 - Mass (mild steel `ρ = 7.85 g/cm³`, configurable): `m = (V_net / 1000) * 7.85` grams
+
+The 3D mesh is checked against this formula: its volume is within 1%, and it is watertight (every edge is shared by exactly two triangles).
 
 ### 5. Dynamic 2D DXF Scaling
 All annotation heights, leader offsets, margins, and view gaps scale from `ref = max(L1, L2, W)`:
@@ -113,10 +117,9 @@ dotnet format BracketCad.sln --verify-no-changes
 
 ### CLI Examples
 ```powershell
-# Parse plain-English request (explicit default width disclosed in assumptions)
+# Parse plain-English request (omitted width defaults to 60 mm and is listed in assumptions)
 dotnet run --project src/BracketCad.Cli --no-restore -- parse `
-  --text "Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg." `
-  --default-width 60
+  --text "Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg."
 
 # End-to-end generation from JSON (Case 1, Case 2, and blocked Case 3)
 dotnet run --project src/BracketCad.Cli --no-restore -- generate-all --input testdata/case1_compact.json --out outputs/case1
@@ -126,8 +129,13 @@ dotnet run --project src/BracketCad.Cli --no-restore -- generate-all --input tes
 # End-to-end generation straight from plain English
 dotnet run --project src/BracketCad.Cli --no-restore -- generate-all `
   --text "Design a heavy-duty L-bracket 200mm by 120mm, 5mm thick, with an inner bend radius of 4mm and 3 mounting holes of 10mm diameter on each leg." `
-  --default-width 60 --out outputs/nl_example
+  --out outputs/nl_example
+
+# Interactive web UI (then open http://localhost:5000)
+dotnet run --project src/BracketCad.Web --no-restore --urls http://localhost:5000
 ```
+
+**Defaults:** an omitted bend radius becomes `R = T` and an omitted width becomes `W = 60 mm`. Both are listed under `assumptions` in the output. Use `--default-width <mm>` to change the width, or `--strict` to reject omitted values.
 
 ---
 
