@@ -253,11 +253,7 @@
           <button id="sendBtn" class="ai-send" onclick="generateFromPrompt()" title="Send (Enter)">&#8593;</button>
         </div>
         <div class="ai-meta-row">
-          <select id="material" onchange="generateFromSliders()" style="flex:1;" title="Material density">
-            <option value="7.85" selected>Mild Steel (7.85 g/cm³)</option>
-            <option value="8.00">Stainless 304 (8.00 g/cm³)</option>
-            <option value="2.70">Aluminum 6061 (2.70 g/cm³)</option>
-          </select>
+          <select id="material" onchange="useMaterialRules(); generateFromSliders();" style="flex:1;" title="Material: sets the density and the DFM limits"></select>
           <label for="defaultWidth">W</label>
           <input id="defaultWidth" type="number" value="60" step="1" style="width:46px;text-align:center;" title="Default width (mm) if omitted" />
         </div>
@@ -274,6 +270,17 @@
             <button onclick="applyPreset(400,250,100,8,10,16,4)">Case 2</button>
             <button class="danger" onclick="applyPreset(60,50,20,1.5,2,12,3)">Case 3</button>
           </div>
+        </div>
+
+        <div>
+          <p class="sec-title">DFM Limits (stricter only)</p>
+          <div class="param" style="margin-bottom:5px;"><div class="param-top"><label>Min thickness (mm)</label><input id="ruleT" type="number" step="0.5" onchange="generateFromSliders()" /></div></div>
+          <div class="param" style="margin-bottom:5px;"><div class="param-top"><label>Max hole ÷ width</label><input id="ruleW" type="number" step="0.05" onchange="generateFromSliders()" /></div></div>
+          <div class="param" style="margin-bottom:5px;"><div class="param-top"><label>Edge distance (× D)</label><input id="ruleE" type="number" step="0.1" onchange="generateFromSliders()" /></div></div>
+          <div class="param" style="margin-bottom:5px;"><div class="param-top"><label>Bend distance (R + T + × D)</label><input id="ruleB" type="number" step="0.1" onchange="generateFromSliders()" /></div></div>
+          <div class="param" style="margin-bottom:5px;"><div class="param-top"><label>Hole spacing (× D)</label><input id="ruleS" type="number" step="0.1" onchange="generateFromSliders()" /></div></div>
+          <div class="param" style="margin-bottom:5px;"><div class="param-top"><label>Min bend radius (× T)</label><input id="ruleR" type="number" step="0.5" onchange="generateFromSliders()" /></div></div>
+          <div class="presets" style="grid-template-columns:1fr;"><button onclick="useMaterialRules(); generateFromSliders();">Reset to material limits</button></div>
         </div>
 
         <div>
@@ -395,13 +402,32 @@ let dragging = false, lx = 0, ly = 0, timer = null;
 let dxfBaseBox = { x: 0, y: 0, w: 600, h: 420 }, dxfView = { x: 0, y: 0, w: 600, h: 420 };
 let dxfDragging = false, dlx = 0, dly = 0;
 const layerVis = { VISIBLE_EDGES: true, CENTERLINES: true, DIMENSIONS: true, TITLE_BLOCK: true };
-const rulesMeta = [
-  ['DFM-01', 'Thickness (T ≥ 2.0 mm)'],
-  ['DFM-02', 'Hole Ratio (D ≤ 0.5W)'],
-  ['DFM-03', 'Edge Clearance (≥ 1.5D)'],
-  ['DFM-04', 'Bend Clearance (≥ R+T+1.5D)'],
-  ['DFM-05', 'Hole Fit & Spacing (≥ D)'],
+// Checklist titles show the limits actually used for this design.
+let materials = [], activeRules = null;
+const times = (k, v) => k === 1 ? v : `${k}${v}`;
+const rulesMeta = r => [
+  ['DFM-01', `Thickness (T ≥ ${r.minThicknessMm} mm)`],
+  ['DFM-02', `Hole Ratio (D ≤ ${r.maxHoleToWidthRatio}W)`],
+  ['DFM-03', `Edge Clearance (≥ ${times(r.edgeClearanceFactor, 'D')})`],
+  ['DFM-04', `Bend Clearance (≥ R+T+${times(r.bendClearanceFactor, 'D')})`],
+  ['DFM-05', `Hole Fit & Spacing (≥ ${times(r.minHoleSpacingFactor, 'D')})`],
+  ...(r.minBendRadiusFactor > 0 ? [['DFM-06', `Bend Radius (R ≥ ${times(r.minBendRadiusFactor, 'T')})`]] : []),
 ];
+const ruleInputs = { ruleT: 'minThicknessMm', ruleW: 'maxHoleToWidthRatio', ruleE: 'edgeClearanceFactor', ruleB: 'bendClearanceFactor', ruleS: 'minHoleSpacingFactor', ruleR: 'minBendRadiusFactor' };
+
+function useMaterialRules() {
+  const rules = materials.find(m => m.id === document.getElementById('material').value).rules;
+  for (const [id, key] of Object.entries(ruleInputs)) document.getElementById(id).value = rules[key];
+}
+function readRules() {
+  return Object.fromEntries(Object.entries(ruleInputs).map(([id, key]) => [key, Number(document.getElementById(id).value)]));
+}
+async function loadMaterials() {
+  materials = await (await fetch('/api/materials')).json();
+  document.getElementById('material').innerHTML = materials.map(m => `<option value="${m.id}">${m.name} (${m.densityGPerCm3.toFixed(2)} g/cm³)</option>`).join('');
+  useMaterialRules();
+  activeRules = readRules();
+}
 
 const fields = ['l1','l2','w','t','r','d','n'];
 fields.forEach(f => {
@@ -435,6 +461,9 @@ function applyPreset(L1, L2, W, T, R, D, N) {
     document.getElementById(k).value = v;
     document.getElementById(k + 'r').value = v;
   }
+  // The assignment's cases are mild steel with the assignment's limits.
+  document.getElementById('material').value = 'mild-steel';
+  useMaterialRules();
   generateFromSliders();
 }
 
@@ -455,7 +484,7 @@ function syncSlidersFromParams(p) {
 }
 
 async function generateFromSliders() {
-  await callApi({ parameters: readParams(), densityGPerCm3: Number(material.value) });
+  await callApi({ parameters: readParams(), material: document.getElementById('material').value, rules: readRules() });
 }
 
 function appendAiMsg(text, cls = '') {
@@ -494,7 +523,8 @@ async function generateFromPrompt() {
       text: txt,
       currentParameters,
       defaultWidthMm: dw ? Number(dw) : null,
-      densityGPerCm3: Number(materialEl.value)
+      material: materialEl.value,
+      rules: readRules()
     });
     if (data && data.status === 'generated') {
       const p = data.parameters;
@@ -529,6 +559,7 @@ async function callApi(payload) {
   notes.innerHTML = noteLines.map(x => `<div>• ${x}</div>`).join('');
 
   fields.forEach(f => document.getElementById('p-' + f).classList.remove('invalid'));
+  if (data.rules) activeRules = data.rules;
   if (data.parameters) {
     // Kept even when blocked, so a follow-up like "make thickness 3mm" can repair the design.
     lastParams = data.parameters;
@@ -585,7 +616,7 @@ function renderRules(violations, errors) {
     if (k) document.getElementById('p-' + k).classList.add('invalid');
   }
   // DFM-00 (missing, zero or invalid number) stops the other rules from running, so show it on its own.
-  const meta = byId['DFM-00'] ? [['DFM-00', 'Valid Input (> 0)']] : rulesMeta;
+  const meta = byId['DFM-00'] ? [['DFM-00', 'Valid Input (> 0)']] : rulesMeta(activeRules);
   host.innerHTML = meta.map(([id, title]) => {
     const list = byId[id] || [];
     if (!list.length) return `<div class="rule ok"><div class="rule-head"><span>${id} · ${title}</span><span class="st-ok">PASS</span></div></div>`;
@@ -780,7 +811,7 @@ window.onmousemove = e => { if (!dragging) return; yaw += (e.clientX - lx) * 0.0
 gl.onwheel = e => { e.preventDefault(); zoom = Math.max(0.4, Math.min(3.0, zoom * (e.deltaY > 0 ? 0.92 : 1.08))); render3D(); };
 window.onresize = () => render3D();
 
-generateFromSliders();
+loadMaterials().then(generateFromSliders);
 </script>
 </body>
 </html>

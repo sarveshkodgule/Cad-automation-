@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Adjustable DFM limits
+- Added `DfmRules` and `Material`: limits can differ per metal (`--material`) or per design (`--rules`), and in the web UI. They can only be stricter than the assignment's.
+- Added `DFM-06`, a minimum bend radius for stainless steel and aluminum. It is off for mild steel, so the assignment's cases are unchanged.
+- Added a test that builds or blocks 1,000 random designs and checks each against the assignment's rules.
+
 ### Assignment alignment
 - Omitted `bendRadiusMm` now defaults to `T` and omitted `widthMm` to 60 mm, both disclosed in `assumptions`. Added `--strict` to reject omitted values.
 - A leg too short for one hole now reports both `DFM-03` and `DFM-04`; previously only `DFM-03` was reported.

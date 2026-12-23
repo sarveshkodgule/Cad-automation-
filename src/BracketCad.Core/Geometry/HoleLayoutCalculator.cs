@@ -33,7 +33,7 @@ public sealed record HoleLayout(
 
 /// <summary>
 /// Computes evenly spaced mounting-hole centers on both bracket legs.
-/// Engineering policy (from docs/GeometryAssumptions.md):
+/// Engineering policy (from docs/GeometryAssumptions.md); the multiples of D come from <see cref="DfmRules"/>:
 /// - First hole center from outer bend corner: >= R + T + 1.5 * D
 /// - Last hole center from far outer edge: >= 1.5 * D
 /// - Adjacent hole centers (N >= 2): >= D (no overlapping holes)
@@ -43,11 +43,11 @@ public static class HoleLayoutCalculator
 {
     public const double ToleranceMm = 1e-9;
 
-    public static double ComputeMinBendClearanceMm(BracketParameters parameters) =>
-        parameters.BendRadiusMm + parameters.ThicknessMm + (1.5 * parameters.HoleDiameterMm);
+    public static double ComputeMinBendClearanceMm(BracketParameters parameters, DfmRules? rules = null) =>
+        parameters.BendRadiusMm + parameters.ThicknessMm + ((rules ?? DfmRules.Assignment).BendClearanceFactor * parameters.HoleDiameterMm);
 
-    public static double ComputeMinEdgeClearanceMm(BracketParameters parameters) =>
-        1.5 * parameters.HoleDiameterMm;
+    public static double ComputeMinEdgeClearanceMm(BracketParameters parameters, DfmRules? rules = null) =>
+        (rules ?? DfmRules.Assignment).EdgeClearanceFactor * parameters.HoleDiameterMm;
 
     public static double ComputeUsableSpanMm(double legLengthMm, double bendClearanceMm, double edgeClearanceMm) =>
         (legLengthMm - edgeClearanceMm) - bendClearanceMm;
@@ -55,11 +55,13 @@ public static class HoleLayoutCalculator
     public static bool TryCalculate(
         BracketParameters parameters,
         out HoleLayout? layout,
-        out IReadOnlyList<string> legErrors)
+        out IReadOnlyList<string> legErrors,
+        DfmRules? rules = null)
     {
+        rules ??= DfmRules.Assignment;
         var errors = new List<string>();
-        var minBend = ComputeMinBendClearanceMm(parameters);
-        var minEdge = ComputeMinEdgeClearanceMm(parameters);
+        var minBend = ComputeMinBendClearanceMm(parameters, rules);
+        var minEdge = ComputeMinEdgeClearanceMm(parameters, rules);
         var widthCenterY = parameters.WidthMm / 2.0;
 
         var leg1Span = ComputeUsableSpanMm(parameters.Leg1LengthMm, minBend, minEdge);
@@ -73,6 +75,8 @@ public static class HoleLayoutCalculator
             parameters.HoleDiameterMm,
             parameters.HolesPerLeg,
             minBend,
+            minEdge,
+            rules.MinHoleSpacingFactor * parameters.HoleDiameterMm,
             leg1Span,
             isVerticalLeg: true,
             out var leg1Spacing,
@@ -86,6 +90,8 @@ public static class HoleLayoutCalculator
             parameters.HoleDiameterMm,
             parameters.HolesPerLeg,
             minBend,
+            minEdge,
+            rules.MinHoleSpacingFactor * parameters.HoleDiameterMm,
             leg2Span,
             isVerticalLeg: false,
             out var leg2Spacing,
@@ -111,9 +117,9 @@ public static class HoleLayoutCalculator
         return true;
     }
 
-    public static HoleLayout Calculate(BracketParameters parameters)
+    public static HoleLayout Calculate(BracketParameters parameters, DfmRules? rules = null)
     {
-        if (!TryCalculate(parameters, out var layout, out var errors) || layout is null)
+        if (!TryCalculate(parameters, out var layout, out var errors, rules) || layout is null)
         {
             throw new InvalidOperationException($"Cannot compute hole layout: {string.Join("; ", errors)}");
         }
@@ -129,6 +135,8 @@ public static class HoleLayoutCalculator
         double holeDiameterMm,
         int holesPerLeg,
         double minBendClearanceMm,
+        double minEdgeClearanceMm,
+        double minSpacingMm,
         double usableSpanMm,
         bool isVerticalLeg,
         out double? spacingMm,
@@ -144,7 +152,7 @@ public static class HoleLayoutCalculator
         if (usableSpanMm < -ToleranceMm)
         {
             errors.Add(
-                $"{legName}: usable span is {usableSpanMm:0.###} mm (leg length {legLengthMm:0.###} mm cannot satisfy bend clearance {minBendClearanceMm:0.###} mm + edge clearance {1.5 * holeDiameterMm:0.###} mm).");
+                $"{legName}: usable span is {usableSpanMm:0.###} mm (leg length {legLengthMm:0.###} mm cannot satisfy bend clearance {minBendClearanceMm:0.###} mm + edge clearance {minEdgeClearanceMm:0.###} mm).");
             return [];
         }
 
@@ -161,10 +169,10 @@ public static class HoleLayoutCalculator
         var spacing = clampedSpan / (holesPerLeg - 1);
         spacingMm = spacing;
 
-        if (spacing < holeDiameterMm - ToleranceMm)
+        if (spacing < minSpacingMm - ToleranceMm)
         {
             errors.Add(
-                $"{legName}: center-to-center spacing {spacing:0.###} mm is less than hole diameter {holeDiameterMm:0.###} mm for {holesPerLeg} holes (usable span: {clampedSpan:0.###} mm).");
+                $"{legName}: center-to-center spacing {spacing:0.###} mm is less than the minimum {minSpacingMm:0.###} mm for {holesPerLeg} holes (usable span: {clampedSpan:0.###} mm).");
             return [];
         }
 
