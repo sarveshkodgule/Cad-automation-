@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using BracketCad.Core.Drawing;
 using BracketCad.Core.Geometry;
 using BracketCad.Core.Intent;
@@ -14,6 +16,11 @@ internal static class Program
     private static readonly JsonSerializerOptions PrettyJson = new()
     {
         WriteIndented = true
+    };
+
+    private static readonly JsonSerializerOptions RulesJson = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
     };
 
     private static async Task<int> Main(string[] args)
@@ -123,7 +130,7 @@ internal static class Program
             }
         }
 
-        var validation = DesignValidator.Validate(parameters);
+        var validation = DesignValidator.Validate(parameters, options.Rules);
         if (!validation.IsValid || validation.HoleLayout is null)
         {
             Directory.CreateDirectory(outputDir);
@@ -136,6 +143,7 @@ internal static class Program
                 parameters,
                 assumptions,
                 warnings,
+                dfmRules = options.Rules,
                 violationCount = validation.Violations.Count,
                 violations = validation.Violations,
                 artifacts = Array.Empty<string>()
@@ -159,6 +167,7 @@ internal static class Program
             parameters,
             assumptions,
             warnings,
+            dfmRules = options.Rules,
             holeLayout,
             mass = model.Mass,
             model = new
@@ -220,7 +229,7 @@ internal static class Program
         try
         {
             var loaded = BracketParameterJsonLoader.LoadFromFile(inputPath, options);
-            var holeLayout = DesignValidator.ValidateOrThrow(loaded.Parameters);
+            var holeLayout = DesignValidator.ValidateOrThrow(loaded.Parameters, options.Rules);
             var massReport = MassCalculator.Calculate(loaded.Parameters, options.MaterialDensityGPerCm3);
             var drawing = new DrawingGenerator().Generate(loaded.Parameters, holeLayout, massReport, outputDir);
 
@@ -275,7 +284,7 @@ internal static class Program
         try
         {
             var loaded = BracketParameterJsonLoader.LoadFromFile(inputPath, options);
-            var holeLayout = DesignValidator.ValidateOrThrow(loaded.Parameters);
+            var holeLayout = DesignValidator.ValidateOrThrow(loaded.Parameters, options.Rules);
 
             var generator = new LBracketMeshGenerator();
             var model = generator.Generate(loaded.Parameters, holeLayout, outputDir, options);
@@ -325,7 +334,7 @@ internal static class Program
         try
         {
             var loaded = BracketParameterJsonLoader.LoadFromFile(inputPath, options);
-            var validation = DesignValidator.Validate(loaded.Parameters);
+            var validation = DesignValidator.Validate(loaded.Parameters, options.Rules);
 
             if (!validation.IsValid)
             {
@@ -404,6 +413,8 @@ internal static class Program
         double? defaultWidthMm = null;
         bool allowDefaultBendRadius = false;
         bool strict = false;
+        var material = Material.MildSteel;
+        string? rulesPath = null;
         error = null;
 
         for (var i = 0; i < args.Length; i++)
@@ -452,6 +463,24 @@ internal static class Program
                 case "--default-bend-radius-to-thickness":
                     allowDefaultBendRadius = true;
                     break;
+                case "--material":
+                    if (i + 1 >= args.Length || Material.Find(args[++i]) is not Material found)
+                    {
+                        error = $"Unknown or missing --material. Supported: {string.Join(", ", Material.All.Select(m => m.Id))}.";
+                        options = new BracketPolicyOptions();
+                        return false;
+                    }
+                    material = found;
+                    break;
+                case "--rules":
+                    if (i + 1 >= args.Length)
+                    {
+                        error = "Missing value for --rules.";
+                        options = new BracketPolicyOptions();
+                        return false;
+                    }
+                    rulesPath = args[++i];
+                    break;
                 case "--strict":
                     strict = true;
                     break;
@@ -462,14 +491,51 @@ internal static class Program
             }
         }
 
+        if (!TryLoadRules(rulesPath, material.Rules, out var rules, out error))
+        {
+            options = new BracketPolicyOptions();
+            return false;
+        }
+
         // Omitted W and R use the disclosed policy defaults; --strict rejects them unless a flag supplies one.
         var policy = strict ? BracketPolicyOptions.Strict : new BracketPolicyOptions();
         options = policy with
         {
             DefaultWidthMm = defaultWidthMm ?? policy.DefaultWidthMm,
-            AllowDefaultBendRadiusToThickness = allowDefaultBendRadius || policy.AllowDefaultBendRadiusToThickness
+            AllowDefaultBendRadiusToThickness = allowDefaultBendRadius || policy.AllowDefaultBendRadiusToThickness,
+            MaterialDensityGPerCm3 = material.DensityGPerCm3,
+            Rules = rules
         };
         return true;
+    }
+
+    /// <summary>Applies the limits in a JSON file on top of the material's limits. Limits not in the file are kept.</summary>
+    private static bool TryLoadRules(string? path, DfmRules materialRules, out DfmRules rules, out string? error)
+    {
+        rules = materialRules;
+        error = null;
+        if (path is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            var merged = JsonSerializer.SerializeToNode(materialRules, RulesJson)!.AsObject();
+            foreach (var (name, value) in JsonNode.Parse(File.ReadAllText(path))!.AsObject())
+            {
+                merged[name] = value?.DeepClone();
+            }
+
+            rules = merged.Deserialize<DfmRules>(RulesJson)!;
+            error = rules.FindErrors() is { Count: > 0 } errors ? string.Join(Environment.NewLine, errors) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or NullReferenceException)
+        {
+            error = $"Could not read DFM limits from '{path}': {ex.Message}";
+        }
+
+        return error is null;
     }
 
     private static string FindRepositoryRoot()
@@ -499,10 +565,10 @@ internal static class Program
     {
         Console.WriteLine("BracketCad CLI v1.0.0");
         Console.WriteLine("Usage:");
-        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- parse --text \"<request>\" [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict]");
-        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- validate --input <file.json> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict]");
-        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-model --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict]");
-        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-drawing --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict]");
-        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-all (--input <file.json> | --text \"<request>\") --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- parse --text \"<request>\" [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict] [--material <id>] [--rules <file.json>]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- validate --input <file.json> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict] [--material <id>] [--rules <file.json>]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-model --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict] [--material <id>] [--rules <file.json>]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-drawing --input <file.json> --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict] [--material <id>] [--rules <file.json>]");
+        Console.WriteLine("  dotnet run --project src/BracketCad.Cli -- generate-all (--input <file.json> | --text \"<request>\") --out <dir> [--default-width <mm>] [--default-bend-radius-to-thickness] [--strict] [--material <id>] [--rules <file.json>]");
     }
 }

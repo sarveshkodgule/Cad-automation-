@@ -2,7 +2,7 @@
   "status": "generated",
   "generatorVersion": "1.0.0",
   "sourceMode": "structured_json",
-  "generatedAtUtc": "2026-12-23T03:04:21.0830991+00:00",
+  "generatedAtUtc": "2026-12-23T03:44:33.1276331+00:00",
   "parameters": {
     "leg1LengthMm": 400,
     "leg2LengthMm": 250,
@@ -14,6 +14,14 @@
   },
   "assumptions": [],
   "warnings": [],
+  "dfmRules": {
+    "MinThicknessMm": 2,
+    "MaxHoleToWidthRatio": 0.5,
+    "EdgeClearanceFactor": 1.5,
+    "BendClearanceFactor": 1.5,
+    "MinHoleSpacingFactor": 1,
+    "MinBendRadiusFactor": 0
+  },
   "holeLayout": {
     "Leg1Holes": [
       {

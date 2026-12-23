@@ -33,15 +33,24 @@ app.UseStaticFiles(new StaticFileOptions
 
 app.MapPost("/api/generate", async (GenerateRequest request, CancellationToken ct) =>
 {
-    var density = request.DensityGPerCm3 is double dVal && double.IsFinite(dVal) && dVal > 0 && dVal <= 30.0
-        ? dVal
-        : MassCalculator.DefaultSteelDensityGPerCm3;
+    var material = request.Material is null ? Material.MildSteel : Material.Find(request.Material);
+    if (material is null)
+    {
+        return Results.BadRequest(new { status = "input_error", errors = new[] { $"Unknown material '{request.Material}'." } });
+    }
+
+    var rules = request.Rules ?? material.Rules;
+    if (rules.FindErrors() is { Count: > 0 } ruleErrors)
+    {
+        return Results.BadRequest(new { status = "input_error", errors = ruleErrors });
+    }
 
     var options = new BracketPolicyOptions
     {
         DefaultWidthMm = request.DefaultWidthMm ?? BracketPolicyOptions.AssignmentDefaultWidthMm,
         AllowDefaultBendRadiusToThickness = request.AllowDefaultBendRadiusToThickness,
-        MaterialDensityGPerCm3 = density
+        MaterialDensityGPerCm3 = material.DensityGPerCm3,
+        Rules = rules
     };
 
     BracketParameters parameters;
@@ -86,7 +95,7 @@ app.MapPost("/api/generate", async (GenerateRequest request, CancellationToken c
         });
     }
 
-    var validation = DesignValidator.Validate(parameters);
+    var validation = DesignValidator.Validate(parameters, rules);
     if (!validation.IsValid || validation.HoleLayout is null)
     {
         return Results.UnprocessableEntity(new
@@ -97,6 +106,7 @@ app.MapPost("/api/generate", async (GenerateRequest request, CancellationToken c
             parameters,
             assumptions,
             warnings,
+            rules,
             violationCount = validation.Violations.Count,
             violations = validation.Violations
         });
@@ -119,6 +129,7 @@ app.MapPost("/api/generate", async (GenerateRequest request, CancellationToken c
             parameters,
             assumptions,
             warnings,
+            rules,
             holeLayout = validation.HoleLayout,
             mass = model.Mass,
             manifold = model.Manifold,
@@ -137,6 +148,8 @@ app.MapPost("/api/generate", async (GenerateRequest request, CancellationToken c
         }
     }
 });
+
+app.MapGet("/api/materials", () => Results.Ok(Material.All));
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", service = "BracketCad.Web" }));
 
@@ -163,4 +176,5 @@ internal sealed record GenerateRequest(
     BracketParameters? CurrentParameters = null,
     double? DefaultWidthMm = null,
     bool AllowDefaultBendRadiusToThickness = true,
-    double? DensityGPerCm3 = null);
+    string? Material = null,
+    DfmRules? Rules = null);

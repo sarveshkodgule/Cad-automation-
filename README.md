@@ -135,6 +135,16 @@ dotnet run --project src/BracketCad.Cli --no-restore -- generate-all `
 dotnet run --project src/BracketCad.Web --no-restore --urls http://localhost:5000
 ```
 
+**Any design:** all seven dimensions are inputs; nothing is tied to the three test cases. A test builds or blocks 1,000 random designs and checks each result.
+
+**DFM limits per metal or design:** the assignment's limits are the default and the minimum. `--material stainless-304` or `--material aluminum-6061` also sets the density and adds a minimum bend radius (`DFM-06`, `R >= 1 * T` or `R >= 3 * T`). `--rules limits.json` makes any limit stricter for one design:
+
+```json
+{ "minThicknessMm": 3, "maxHoleToWidthRatio": 0.4, "edgeClearanceFactor": 2, "bendClearanceFactor": 2, "minHoleSpacingFactor": 2.5, "minBendRadiusFactor": 1 }
+```
+
+Limits weaker than the assignment's are rejected. Bend-radius values are typical starting points; confirm them with the material supplier.
+
 **Defaults:** an omitted bend radius becomes `R = T` and an omitted width becomes `W = 60 mm`. Both are listed under `assumptions` in the output. Use `--default-width <mm>` to change the width, or `--strict` to reject omitted values.
 
 ---

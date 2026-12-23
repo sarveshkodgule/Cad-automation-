@@ -1,7 +1,7 @@
 {
   "status": "invalid",
   "sourceMode": "structured_json",
-  "generatedAtUtc": "2026-12-23T03:04:21.6952725+00:00",
+  "generatedAtUtc": "2026-12-23T03:44:32.9738425+00:00",
   "message": "DFM validation failed \u2014 no STL, OBJ, or DXF files were generated.",
   "parameters": {
     "leg1LengthMm": 60,
@@ -14,6 +14,14 @@
   },
   "assumptions": [],
   "warnings": [],
+  "dfmRules": {
+    "MinThicknessMm": 2,
+    "MaxHoleToWidthRatio": 0.5,
+    "EdgeClearanceFactor": 1.5,
+    "BendClearanceFactor": 1.5,
+    "MinHoleSpacingFactor": 1,
+    "MinBendRadiusFactor": 0
+  },
   "violationCount": 4,
   "violations": [
     {

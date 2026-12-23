@@ -27,6 +27,12 @@ Right-handed Cartesian coordinates in millimetres:
 - Remaining available span is distributed evenly among the `N` holes (for `N = 1`, centered within the allowed span).
 - This spacing rule is a documented engineering interpretation on top of the verbatim source DFM constraints.
 
+## DFM limits
+- `DfmRules` holds every limit. Its defaults are the assignment's mandatory rules, and weaker values are rejected.
+- `Material` sets density and limits. Mild steel uses exactly the assignment's rules.
+- `DFM-06` (minimum bend radius as a multiple of `T`) is an addition for less ductile metals: 1T for stainless 304 and 3T for aluminum 6061-T6. Published 6061-T6 values range from about 3T to 6T or more, so confirm with the supplier.
+- Clearance limits also move the holes, because holes are placed at the minimum clearances.
+
 ## Width default policy
 - An omitted `widthMm` (`W`) defaults to `60.0 mm`, the value in the brief's worked example, and is recorded in the disclosed assumptions / output manifest.
 - `--default-width <mm>` changes the default; `--strict` rejects an omitted width instead.

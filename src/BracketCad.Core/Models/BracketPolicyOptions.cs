@@ -33,6 +33,9 @@ public sealed record BracketPolicyOptions
     /// </summary>
     public double MaterialDensityGPerCm3 { get; init; } = 7.85;
 
+    /// <summary>Manufacturing limits for this design. Defaults to the assignment's mandatory rules.</summary>
+    public DfmRules Rules { get; init; } = DfmRules.Assignment;
+
     /// <summary>
     /// Documented upper safety bounds to reject absurd numeric inputs (mm / count).
     /// </summary>
