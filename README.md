@@ -6,6 +6,21 @@ A C# / .NET 8 and Python 3.11+ design automation engine that simulates an Autode
 
 ---
 
+## Where Each Assignment Item Is
+
+| Assignment item | Location |
+|---|---|
+| Setup and run commands | [Setup & Run Commands](#setup--run-commands-windows-powershell) |
+| Explanation of the geometric math | [Geometric Math & Engineering Rules](#geometric-math--engineering-rules) |
+| Generated files for the three test cases | [`outputs/case1`](outputs/case1), [`outputs/case2`](outputs/case2), [`outputs/case3`](outputs/case3) |
+| Part A: plain English to JSON | [`intent_parser.py`](src/BracketCad.Intent/intent_parser.py), [`schema.json`](src/BracketCad.Intent/schema.json) |
+| Part B: `BracketParameters` | [`BracketParameters.cs`](src/BracketCad.Core/Models/BracketParameters.cs) |
+| Part B: `DesignValidator` and `DesignRuleException` | [`DesignValidator.cs`](src/BracketCad.Core/Validation/DesignValidator.cs), [`DesignRuleException.cs`](src/BracketCad.Core/Validation/DesignRuleException.cs) |
+| Parts B and C: `ModelGenerator` (STL and OBJ) | [`IModelGenerator.cs`](src/BracketCad.Core/Geometry/IModelGenerator.cs), implemented by [`LBracketMeshGenerator.cs`](src/BracketCad.Core/Geometry/LBracketMeshGenerator.cs) |
+| Parts B and D: `DrawingGenerator` (four-layer DXF) | [`DrawingGenerator.cs`](src/BracketCad.Core/Drawing/DrawingGenerator.cs) |
+
+---
+
 ## Pipeline Architecture
 
 ```text
@@ -14,7 +29,7 @@ Natural language ─► Python IntentParser ─► strict JSON ─┐
 Structured JSON (bypasses NLP) ─────────────────────────┘
         │
         ▼
-C# DesignValidator (DFM-00..05, fail-closed, collects all violations)
+C# DesignValidator (DFM-00..06, fail-closed, collects all violations)
         ├── FAIL ─► DesignRuleException + validation_report.json (ZERO CAD files)
         └── PASS ─► HoleLayoutCalculator (2N holes)
                       ├──► MassCalculator (7.85 g/cm³ mild steel)
@@ -32,13 +47,14 @@ C# DesignValidator (DFM-00..05, fail-closed, collects all violations)
 ├── BracketCad.sln
 ├── src/
 │   ├── BracketCad.Core/
-│   │   ├── Models/          # BracketParameters, BracketPolicyOptions
+│   │   ├── Models/          # BracketParameters, BracketPolicyOptions, DfmRules, Material
 │   │   ├── Serialization/   # Strict BracketParameterJsonLoader
 │   │   ├── Intent/          # IIntentParser, PythonIntentParserClient (ArgumentList + timeout)
 │   │   ├── Validation/      # DesignValidator, DesignRuleException, DesignViolation
 │   │   ├── Geometry/        # HoleLayoutCalculator, MassCalculator, TriangleMesh, LBracketMeshGenerator
 │   │   └── Drawing/         # DrawingGenerator (IxMilia.Dxf, 4 required layers)
 │   ├── BracketCad.Cli/      # parse, validate, generate-model, generate-drawing, generate-all
+│   ├── BracketCad.Web/      # Web API and single-page UI
 │   └── BracketCad.Intent/   # intent_parser.py, schema.json, requirements.txt
 ├── tests/
 │   ├── BracketCad.Core.Tests/   # xUnit (schema, NLP bridge, DFM, 3D, DXF, E2E)
@@ -101,6 +117,8 @@ All annotation heights, leader offsets, margins, and view gaps scale from `ref =
 
 ### First-Time Setup
 ```powershell
+git clone https://github.com/sarveshkodgule/Cad-automation-.git
+cd Cad-automation-
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r src/BracketCad.Intent/requirements.txt
 dotnet restore BracketCad.sln
