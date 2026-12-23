@@ -2,7 +2,7 @@
   "status": "generated",
   "generatorVersion": "1.0.0",
   "sourceMode": "structured_json",
-  "generatedAtUtc": "2026-12-22T08:40:23.2771453+00:00",
+  "generatedAtUtc": "2026-12-23T03:04:20.0745333+00:00",
   "parameters": {
     "leg1LengthMm": 100,
     "leg2LengthMm": 80,
@@ -109,7 +109,8 @@
     "DensityGPerCm3": 7.85,
     "MassGrams": 160.17959718179299,
     "MassKilograms": 0.16017959718179298,
-    "Method": "Exact analytical solid volume (straight legs \u002B quarter-annulus bend - 2N cylindrical holes)"
+    "Method": "Exact analytical solid volume (straight legs \u002B quarter-annulus bend - 2N cylindrical holes)",
+    "MaterialName": "MILD STEEL"
   },
   "model": {
     "stlFile": "bracket.stl",
@@ -129,11 +130,17 @@
       "SizeY": 40,
       "SizeZ": 100
     },
-    "triangleCount": 1164,
+    "triangleCount": 804,
     "holeCount": 4,
     "innerBendRadiusMm": 3,
     "outerBendRadiusMm": 6,
-    "meshVolumeMm3": 20407.94495963617
+    "meshVolumeMm3": 20408.30708558912,
+    "manifold": {
+      "TriangleCount": 804,
+      "TotalDirectedEdges": 2412,
+      "UnmatchedDirectedEdges": 0,
+      "IsWatertightManifold": true
+    }
   },
   "drawing": {
     "dxfFile": "bracket.dxf",

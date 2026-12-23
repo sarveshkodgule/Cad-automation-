@@ -52,7 +52,7 @@ public sealed class BracketParameterJsonLoaderTests
     }
 
     [Fact]
-    public void LoadFromJson_MissingRequiredField_ThrowsWithActionableError()
+    public void LoadFromJson_OmittedWidthInStrictMode_ThrowsWithActionableError()
     {
         const string json = """
         {
@@ -65,8 +65,37 @@ public sealed class BracketParameterJsonLoaderTests
         }
         """;
 
-        var ex = Assert.Throws<BracketInputException>(() => BracketParameterJsonLoader.LoadFromJson(json));
+        var ex = Assert.Throws<BracketInputException>(() => BracketParameterJsonLoader.LoadFromJson(json, BracketPolicyOptions.Strict));
         Assert.Contains(ex.Errors, e => e.Contains("widthMm", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LoadFromJson_OmittedWidthAndRadius_UseAssignmentDefaultsAndDiscloseBoth()
+    {
+        const string json = """
+        {
+          "leg1LengthMm": 200,
+          "leg2LengthMm": 120,
+          "thicknessMm": 5,
+          "holeDiameterMm": 10,
+          "holesPerLeg": 3
+        }
+        """;
+
+        var result = BracketParameterJsonLoader.LoadFromJson(json);
+
+        Assert.Equal(60.0, result.Parameters.WidthMm);
+        Assert.Equal(5.0, result.Parameters.BendRadiusMm);
+        Assert.Equal(2, result.Assumptions.Count);
+    }
+
+    [Fact]
+    public void LoadFromJson_MissingLegLength_IsNeverDefaulted()
+    {
+        const string json = """{ "leg2LengthMm": 80, "thicknessMm": 3, "holeDiameterMm": 8, "holesPerLeg": 2 }""";
+
+        var ex = Assert.Throws<BracketInputException>(() => BracketParameterJsonLoader.LoadFromJson(json));
+        Assert.Contains(ex.Errors, e => e.Contains("leg1LengthMm", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using BracketCad.Core.Geometry;
+using BracketCad.Core.Models;
 using BracketCad.Core.Serialization;
 using BracketCad.Core.Validation;
 
@@ -88,6 +89,35 @@ public sealed class ModelGeneratorAndMassTests : IDisposable
 
         var relDiff = Math.Abs(result.MeshVolumeMm3 - mass1.NetVolumeMm3) / mass1.NetVolumeMm3;
         Assert.True(relDiff < 0.01, $"Expected mesh volume close to analytical volume, got diff={relDiff:P3}");
+    }
+
+    [Theory]
+    [InlineData(100, 80, 40, 3, 3, 8, 2)]
+    [InlineData(400, 250, 100, 8, 10, 16, 4)]
+    [InlineData(200, 120, 60, 5, 4, 10, 3)]
+    [InlineData(100, 80, 40, 3, 3, 8, 1)]
+    [InlineData(30, 30, 16, 3, 3, 8, 1)] // shortest legs and widest hole the rules allow
+    [InlineData(123.45, 98.7, 33.3, 2.1, 1.7, 7.3, 3)]
+    [InlineData(100, 71, 40, 3, 3, 8, 6)] // Leg 2 holes only 0.2 mm apart
+    public void G07_Mesh_IsWatertightWithPositiveVolume(
+        double l1, double l2, double w, double t, double r, double d, int n)
+    {
+        var p = new BracketParameters
+        {
+            Leg1LengthMm = l1,
+            Leg2LengthMm = l2,
+            WidthMm = w,
+            ThicknessMm = t,
+            BendRadiusMm = r,
+            HoleDiameterMm = d,
+            HolesPerLeg = n
+        };
+
+        var mesh = new LBracketMeshGenerator().BuildMesh(p, DesignValidator.ValidateOrThrow(p));
+
+        Assert.Equal(0, mesh.AnalyzeManifold().UnmatchedDirectedEdges);
+        var expected = MassCalculator.Calculate(p).NetVolumeMm3;
+        Assert.InRange(mesh.ComputeSignedVolumeMm3(), expected * 0.99, expected * 1.01);
     }
 
     [Fact]

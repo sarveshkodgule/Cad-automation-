@@ -123,7 +123,7 @@ public static class BracketParameterJsonLoader
                 else
                 {
                     width = defaultWidth;
-                    assumptions.Add($"widthMm was omitted; applied explicit policy default {defaultWidth:G} mm.");
+                    assumptions.Add($"widthMm was omitted; applied policy default {defaultWidth:G} mm.");
                 }
             }
             else
@@ -139,7 +139,7 @@ public static class BracketParameterJsonLoader
             else if (options.AllowDefaultBendRadiusToThickness && thickness is double resolvedThickness)
             {
                 bendRadius = resolvedThickness;
-                assumptions.Add($"bendRadiusMm was omitted; applied explicit policy default bendRadiusMm = thicknessMm ({resolvedThickness:G} mm).");
+                assumptions.Add($"bendRadiusMm was omitted; applied policy default bendRadiusMm = thicknessMm ({resolvedThickness:G} mm).");
             }
             else if (options.AllowDefaultBendRadiusToThickness)
             {

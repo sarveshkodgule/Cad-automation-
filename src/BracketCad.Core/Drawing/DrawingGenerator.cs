@@ -223,6 +223,10 @@ public sealed class DrawingGenerator
         // Width W below side view
         DrawHorizontalDimension(dxf, ox, ox + w, oy - dimOffset, oy, textH, arrowSize, $"W = {w:0.##} mm");
 
+        // First hole position C1 from the outer bend corner, on its own row so it never collides with P1
+        var firstHoleY = oy + holeLayout.Leg1Holes[0].DistanceFromOuterCornerMm;
+        DrawVerticalDimension(dxf, ox + w + (2.0 * dimOffset), oy, firstHoleY, ox + w, textH, arrowSize, $"C1 = {holeLayout.Leg1Holes[0].DistanceFromOuterCornerMm:0.##} mm");
+
         // Vertical hole spacing P1 (when N >= 2)
         if (holeLayout.Leg1Holes.Count >= 2 && holeLayout.Leg1SpacingMm is double spacing)
         {
@@ -271,7 +275,7 @@ public sealed class DrawingGenerator
         }
 
         // View label
-        AddText(dxf, LayerDimensions, ox, oy - dimOffset - (textH * 2.4), textH * 1.15, "TOP VIEW (WIDTH & HOLES)");
+        AddText(dxf, LayerDimensions, ox, oy - (2.0 * dimOffset) - (textH * 2.4), textH * 1.15, "TOP VIEW (WIDTH & HOLES)");
 
         // Dimension W (vertical, right of top view)
         DrawVerticalDimension(dxf, ox + l2 + dimOffset, oy, oy + w, ox + l2, textH, arrowSize, $"W = {w:0.##} mm");
@@ -288,24 +292,15 @@ public sealed class DrawingGenerator
             textH,
             $"{holeLayout.Leg2Holes.Count}x D = {d:0.##} mm");
 
-        // Hole spacing dimension below top view
+        // First hole position C from the outer bend corner, on its own row below the spacing dimension
+        DrawHorizontalDimension(dxf, ox, fhx, oy - (2.0 * dimOffset), oy, textH, arrowSize, $"C = {firstHole.DistanceFromOuterCornerMm:0.##} mm");
+
+        // Hole spacing dimension below top view (when N >= 2)
         if (holeLayout.Leg2Holes.Count >= 2 && holeLayout.Leg2SpacingMm is double spacing)
         {
             var h0x = ox + holeLayout.Leg2Holes[0].DistanceFromOuterCornerMm;
             var h1x = ox + holeLayout.Leg2Holes[1].DistanceFromOuterCornerMm;
             DrawHorizontalDimension(dxf, h0x, h1x, oy - dimOffset, oy, textH, arrowSize, $"P = {spacing:0.##} mm");
-        }
-        else
-        {
-            DrawHorizontalDimension(
-                dxf,
-                ox,
-                fhx,
-                oy - dimOffset,
-                oy,
-                textH,
-                arrowSize,
-                $"C1 = {firstHole.DistanceFromOuterCornerMm:0.##} mm");
         }
     }
 
@@ -367,7 +362,7 @@ public sealed class DrawingGenerator
             bx0 + pad,
             by0 + (pad * 0.7),
             textH * 0.9,
-            string.Format(inv, "MILD STEEL ({0:0.##} g/cm3) | MASS: {1:0.##} g ({2:0.###} kg)", massReport.DensityGPerCm3, massReport.MassGrams, massReport.MassKilograms));
+            string.Format(inv, "{0} ({1:0.##} g/cm3) | MASS: {2:0.##} g ({3:0.###} kg)", massReport.MaterialName, massReport.DensityGPerCm3, massReport.MassGrams, massReport.MassKilograms));
     }
 
     private static void DrawHorizontalDimension(
@@ -390,9 +385,10 @@ public sealed class DrawingGenerator
         AddLine(dxf, LayerDimensions, x0, dimY, x0 + arrowSize, dimY - (arrowSize * 0.35));
         AddLine(dxf, LayerDimensions, x1, dimY, x1 - arrowSize, dimY + (arrowSize * 0.35));
         AddLine(dxf, LayerDimensions, x1, dimY, x1 - arrowSize, dimY - (arrowSize * 0.35));
-        // Label centered
-        var midX = ((x0 + x1) / 2.0) - (label.Length * textH * 0.25);
-        AddText(dxf, LayerDimensions, midX, dimY + (textH * 0.45), textH, label);
+        // Label centered above the line, or just past its end when the span is too short for the text
+        var fits = LabelFits(label, x1 - x0, textH);
+        var labelX = fits ? ((x0 + x1) / 2.0) - (label.Length * textH * 0.25) : x1 + (textH * 0.6);
+        AddText(dxf, LayerDimensions, labelX, fits ? dimY + (textH * 0.45) : dimY - (textH * 0.4), textH, label);
     }
 
     private static void DrawVerticalDimension(
@@ -406,8 +402,9 @@ public sealed class DrawingGenerator
         string label)
     {
         // Extension lines
-        AddLine(dxf, LayerDimensions, refX, y0, dimX - (textH * 0.4), y0);
-        AddLine(dxf, LayerDimensions, refX, y1, dimX - (textH * 0.4), y1);
+        var extensionEnd = dimX + (Math.Sign(dimX - refX) * textH * 0.4);
+        AddLine(dxf, LayerDimensions, refX, y0, extensionEnd, y0);
+        AddLine(dxf, LayerDimensions, refX, y1, extensionEnd, y1);
         // Dimension line
         AddLine(dxf, LayerDimensions, dimX, y0, dimX, y1);
         // Arrow ticks
@@ -415,10 +412,13 @@ public sealed class DrawingGenerator
         AddLine(dxf, LayerDimensions, dimX, y0, dimX - (arrowSize * 0.35), y0 + arrowSize);
         AddLine(dxf, LayerDimensions, dimX, y1, dimX + (arrowSize * 0.35), y1 - arrowSize);
         AddLine(dxf, LayerDimensions, dimX, y1, dimX - (arrowSize * 0.35), y1 - arrowSize);
-        // Label offset left/right cleanly
-        var midY = (y0 + y1) / 2.0;
-        AddText(dxf, LayerDimensions, dimX - (textH * 0.6), midY, textH, label, rotationDeg: 90.0);
+        // Rotated text starts at its insertion point: center it, or start just past the end of a short span
+        var fits = LabelFits(label, y1 - y0, textH);
+        var labelY = fits ? ((y0 + y1) / 2.0) - (label.Length * textH * 0.25) : y1 + (textH * 0.6);
+        AddText(dxf, LayerDimensions, fits ? dimX - (textH * 0.6) : dimX + (textH * 0.4), labelY, textH, label, rotationDeg: 90.0);
     }
+
+    private static bool LabelFits(string label, double span, double textH) => label.Length * textH * 0.6 <= span;
 
     private static void EnsureLayer(DxfFile dxf, string name, DxfColor color, string lineTypeName)
     {

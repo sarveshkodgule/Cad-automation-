@@ -39,7 +39,7 @@ app.MapPost("/api/generate", async (GenerateRequest request, CancellationToken c
 
     var options = new BracketPolicyOptions
     {
-        DefaultWidthMm = request.DefaultWidthMm,
+        DefaultWidthMm = request.DefaultWidthMm ?? BracketPolicyOptions.AssignmentDefaultWidthMm,
         AllowDefaultBendRadiusToThickness = request.AllowDefaultBendRadiusToThickness,
         MaterialDensityGPerCm3 = density
     };
@@ -162,5 +162,5 @@ internal sealed record GenerateRequest(
     BracketParameters? Parameters,
     BracketParameters? CurrentParameters = null,
     double? DefaultWidthMm = null,
-    bool AllowDefaultBendRadiusToThickness = false,
+    bool AllowDefaultBendRadiusToThickness = true,
     double? DensityGPerCm3 = null);

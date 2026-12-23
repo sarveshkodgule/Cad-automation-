@@ -8,7 +8,7 @@ Safety guarantees:
 - Normalizes supported units (mm, cm, in/inch, m) to millimetres; rejects unknown units.
 - Detects missing, ambiguous, conflicting, and non-positive values instead of guessing.
 - Never silently applies defaults: omitted ``widthMm`` or ``bendRadiusMm`` are only
-  defaulted when explicitly enabled via policy flags, and every default is disclosed
+  defaulted when the caller enables it (the C# policy does), and every default is disclosed
   in ``assumptions``.
 - Output is always treated as untrusted input by the C# .NET domain boundary.
 """
@@ -46,6 +46,7 @@ def _load_dotenv(env_path: Path | None = None) -> None:
         value = value.strip().strip('"').strip("'")
         if key and key not in os.environ:
             os.environ[key] = value
+
 
 _UNIT_TO_MM: dict[str, float] = {
     "mm": 1.0,
@@ -399,14 +400,12 @@ class RuleBasedIntentParser(BaseIntentParser):
                 errors.append(f"Configured default_width_mm must be > 0 (got {default_width_mm}).")
             else:
                 width = round(float(default_width_mm), 6)
-                assumptions.append(
-                    f"widthMm was omitted; applied explicit policy default {width:g} mm."
-                )
+                assumptions.append(f"widthMm was omitted; applied policy default {width:g} mm.")
 
         if bend_radius is None and allow_default_bend_radius_to_thickness and thickness is not None:
             bend_radius = thickness
             assumptions.append(
-                "bendRadiusMm was omitted; applied explicit policy default "
+                "bendRadiusMm was omitted; applied policy default "
                 f"bendRadiusMm = thicknessMm ({thickness:g} mm)."
             )
 
